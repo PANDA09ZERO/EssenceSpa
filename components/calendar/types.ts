@@ -24,5 +24,5 @@ export interface Cliente { id: string; nombre: string; apellido?: string | null;
 export interface Opciones {
   clientes: Cliente[];
   servicios: { id: string; nombre: string; precio: number; duracion: number | null }[];
-  empleados: { id: string; nombre: string; apellido: string | null; rol: string; created_at: string }[];
+  empleados: { id: string; nombre: string; apellido: string | null; /** null: ya no está en el equipo, pero conserva sus citas. */ rol: string | null; created_at: string }[];
 }

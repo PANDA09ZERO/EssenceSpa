@@ -31,7 +31,7 @@ export default function AppointmentForm({ cita, inicial = {}, opciones, colorFor
   const [servicios, setServicios] = useState<string[]>(originales);
   const [fecha, setFecha] = useState(cita?.fecha || inicial.fecha || limaTodayKey());
   const [hora, setHora] = useState((cita?.hora_inicio || inicial.hora || "").padStart(cita || inicial.hora ? 5 : 0, "0"));
-  const [empleado, setEmpleado] = useState(cita?.id_empleado || inicial.empleado || "");
+  const [empleado, setEmpleado] = useState(cita?.id_empleado || opciones.empleados.find((e) => e.rol && e.id === inicial.empleado)?.id || "");
   const [notas, setNotas] = useState(cita?.notas || "");
   const [registrar, setRegistrar] = useState<string | null>(null);
   const [nuevos, setNuevos] = useState<Cliente[]>([]);

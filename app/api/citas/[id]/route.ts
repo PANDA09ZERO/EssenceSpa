@@ -136,9 +136,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     horaFin = toHHMM(startMinutes + duration);
   }
 
-  // Valida la disponibilidad del trabajador cuando se modifica el horario
-  // o se reactiva una cita cancelada.
-  if (scheduleChanged || reactivated) {
+  // Valida la disponibilidad del trabajador cuando se modifica el horario,
+  // la cita termina más tarde (por ejemplo, con más servicios) o se reactiva.
+  const seAlarga = estado !== "cancelada" && (toMinutes(horaFin) ?? 0) > (toMinutes(existing.hora_fin) ?? 0);
+  if (scheduleChanged || seAlarga || reactivated) {
     const { error: conflictError, conflict } = await findEmpleadoConflict(supabase, {
       citaId: id,
       idEmpleado,

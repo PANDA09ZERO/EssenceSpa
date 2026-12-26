@@ -6,7 +6,7 @@ import { ExternalLink, LogOut, Menu } from "lucide-react";
 import { AvisoFlotante, Mensaje, Una } from "@/components/ui/piezas";
 import { NOMBRE_ROL } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import InstallSystem from "./InstallSystem";
+import InstallSystem, { BotonInstalar } from "./InstallSystem";
 import Logo from "./Logo";
 import { enSeccion, nombreSeccion, SECCIONES, seccionesDe } from "./navegacion";
 import { useSupabase } from "./SupabaseProvider";
@@ -42,6 +42,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto flex flex-col gap-2">
+          <BotonInstalar size={18} className="flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm text-tinta-suave hover:bg-papel" />
           <a href="/" target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm text-tinta-suave no-underline hover:bg-papel"><ExternalLink aria-hidden="true" size={18} strokeWidth={1.6} />Ver página pública</a>
           <div className="flex items-center gap-3 border-t border-borde pl-3 pt-3">
             <Una nombre={user.name} />

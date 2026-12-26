@@ -11,7 +11,7 @@ export default function QuienAtiende({ opciones, citas, inicio, duracion, value,
 }) {
   const habituales = quienesAtienden(opciones, citas).map((e) => e.id);
   // Se puede asignar a cualquiera del equipo; primero quienes atienden siempre.
-  const personas = [...opciones.empleados].sort((a, b) => Number(habituales.includes(b.id)) - Number(habituales.includes(a.id)) || a.nombre.localeCompare(b.nombre));
+  const personas = opciones.empleados.filter((e) => e.rol || e.id === value).sort((a, b) => Number(habituales.includes(b.id)) - Number(habituales.includes(a.id)) || a.nombre.localeCompare(b.nombre));
   const detalle = (id: string) => {
     if (inicio === null) return plural(citas.filter((c) => c.id_empleado === id && c.estado !== "cancelada" && c.id !== excepto).length, "cita ese día", "citas ese día");
     const otra = cruce(citas, id, inicio, inicio + duracion, excepto);
