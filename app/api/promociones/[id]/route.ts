@@ -29,6 +29,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Las fechas no son válidas" }, { status: 400 });
   }
 
+  if (fechaInicio && fechaFin && fechaInicio > fechaFin) {
+    return NextResponse.json({ error: "La fecha de inicio debe ser anterior a la de fin" }, { status: 400 });
+  }
+
   const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase.from("promociones").update({
     nombre: body.nombre.trim().slice(0, 120),

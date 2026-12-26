@@ -2,207 +2,68 @@
 @tailwind components;
 @tailwind utilities;
 
-.font-display { font-variant-numeric: lining-nums; }
-.public-catalog .text-brand-text-light { color: #62615d; }
-.public-catalog .text-brand-terracotta { color: #706255; }
-.public-catalog footer .text-brand-text-light { color: #d4cec7; }
-.public-catalog :is(a, button):focus-visible {
-  outline: 3px solid #a77d48;
-  outline-offset: 4px;
+@layer base {
+  html { color: #32301A; background: #F4F4EE; -webkit-text-size-adjust: 100%; }
+  html:has(dialog[open]) { overflow: hidden; }
+  /* La línea ondulada pasa del borde de la pantalla: no debe crear desplazamiento lateral. */
+  body { overflow-x: clip; }
+  h1, h2 { @apply font-titulo font-normal; }
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid #B5831A; outline-offset: 2px; }
+  button, summary { touch-action: manipulation; }
 }
-.public-catalog footer { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
-
-.dashboard-shell .text-brand-text-light { color: #68635c; }
-.dashboard-shell .bento-card,
-.dashboard-shell .bento-card-sm,
-.dashboard-shell .bento-card-lg {
-  border: 1px solid #e7e2d9;
-  box-shadow: 0 2px 8px rgb(26 26 26 / 2%);
-}
-.dashboard-shell :is(a, button, input, select, textarea):focus-visible {
-  outline: 3px solid #a77d48;
-  outline-offset: 3px;
-}
-.dashboard-shell .input-field { background: white; border-color: #d6d0c7; }
-/* Playfair en negrita pesa demasiado junto a Inter: los títulos del panel usan peso medio. */
-.dashboard-shell .font-display:is(.font-bold, .font-semibold) { font-weight: 500; }
 
 @layer components {
-  .bento-card {
-    @apply bg-white rounded-bento shadow-bento p-6 transition-all duration-300 hover:shadow-bento-hover;
-  }
+  .titulo-1 { @apply font-titulo text-[30px] leading-[1.1] [text-wrap:balance] md:text-[38px]; }
+  .titulo-2 { @apply font-titulo text-[22px] leading-[1.2] md:text-2xl; }
+  .texto { @apply text-[15px] leading-normal text-tinta-suave; }
+  .chico { @apply text-[13px] leading-[1.45] text-tinta-suave; }
+  .tarjeta { @apply rounded-2xl border border-borde bg-hoja; }
+  .lista { @apply m-0 list-none p-0; }
+  .lista > li { @apply border-t border-borde; }
 
-  .bento-card-sm {
-    @apply bg-white rounded-bento shadow-bento p-4 transition-all duration-300 hover:shadow-bento-hover;
-  }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-transparent px-[18px] text-center text-[15px] font-medium leading-tight no-underline transition-[filter,background-color] duration-150 hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:opacity-60; }
+  .btn-pri { @apply bg-oliva text-white hover:brightness-110; }
+  .btn-sec { @apply border-borde-boton bg-hoja text-tinta; }
+  .btn-dan { @apply bg-vino text-white hover:brightness-110; }
+  .btn-dansec { @apply border-vino-borde bg-hoja text-vino; }
+  .btn-link { @apply px-1 underline underline-offset-4; }
+  .btn-alto { @apply min-h-[52px] text-base; }
+  .btn-icono { @apply inline-flex h-11 w-11 flex-none items-center justify-center rounded-[10px] text-tinta transition-colors duration-150 hover:bg-papel; }
 
-  .bento-card-lg {
-    @apply bg-white rounded-bento shadow-bento p-8 transition-all duration-300 hover:shadow-bento-hover;
-  }
+  .campo { @apply block min-h-12 w-full min-w-0 rounded-[10px] border border-borde-campo bg-hoja px-3.5 text-base text-tinta placeholder:text-[#77755F] disabled:bg-papel aria-[invalid=true]:border-2 aria-[invalid=true]:border-vino; }
+  textarea.campo { @apply min-h-[84px] resize-y py-3; }
+  .etiqueta { @apply mb-1.5 block text-sm font-medium text-tinta; }
+  .opcion { @apply flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border border-borde-boton bg-hoja px-3.5 py-1.5 has-[:checked]:border-oliva has-[:checked]:bg-oliva-suave has-[:checked]:ring-1 has-[:checked]:ring-oliva; }
+  .opcion input { @apply m-0 h-5 w-5 flex-none accent-oliva; }
+  .elegible { @apply min-h-12 rounded-[10px] border border-borde-boton bg-hoja px-3 text-[15px] font-medium text-tinta transition-colors duration-150 aria-pressed:border-oliva aria-pressed:bg-oliva aria-pressed:text-white; }
+  .tabla { @apply w-full border-separate border-spacing-0 text-[15px]; }
+  .tabla th, .tabla td { @apply border-b border-borde px-6 text-left; }
+  .tabla thead th { @apply py-3.5 text-[13px] font-medium text-tinta-suave; }
+  .tabla tbody tr:last-child > * { @apply border-b-0; }
 
-  .bento-grid {
-    @apply grid gap-4;
-  }
+  /* El color de cada persona se muestra como una uña pintada. */
+  .una { border-radius: 50% 50% 42% 42% / 58% 58% 34% 34%; }
 
-  .bento-grid-2 {
-    @apply grid grid-cols-1 md:grid-cols-2 gap-4;
-  }
-
-  .bento-grid-3 {
-    @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4;
-  }
-
-  .bento-grid-4 {
-    @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4;
-  }
-
-  .bento-grid-masonry {
-    @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 auto-rows-[minmax(180px,auto)];
-  }
-
-  .bento-item-1x1 {
-    @apply row-span-1 col-span-1;
-  }
-
-  .bento-item-2x1 {
-    @apply row-span-1 col-span-1 md:col-span-2;
-  }
-
-  .bento-item-1x2 {
-    @apply row-span-2 col-span-1;
-  }
-
-  .bento-item-2x2 {
-    @apply row-span-2 col-span-1 md:col-span-2;
-  }
-
-  .input-field {
-    @apply w-full px-4 py-3 rounded-xl border border-brand-green-light focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 outline-none transition-all;
-  }
-
-  .label-field {
-    @apply block text-sm font-medium text-brand-text mb-2;
-  }
-
-  .btn-primary {
-    @apply bg-brand-green text-white px-6 py-3 rounded-xl font-medium hover:bg-brand-green-dark transition-colors duration-200;
-  }
-
-  .btn-secondary {
-    @apply bg-brand-cream text-brand-text px-6 py-3 rounded-xl font-medium hover:bg-brand-cream-dark transition-colors duration-200;
-  }
-
-  .appointment-modal {
-    animation: appointment-modal-in 420ms cubic-bezier(.22, 1, .36, 1) both;
-  }
-
-  .date-time-field {
-    @apply relative overflow-hidden rounded-2xl border border-brand-green/15 bg-brand-cream-light transition-all duration-300;
-  }
-
-  .date-time-field::after {
-    content: "";
-    @apply absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-brand-green transition-transform duration-300;
-  }
-
-  .date-time-field:focus-within {
-    @apply -translate-y-0.5 bg-white shadow-bento;
-  }
-
-  .date-time-field:focus-within::after {
-    @apply scale-x-100;
-  }
-
-  .date-time-input {
-    @apply w-full border-0 bg-transparent px-10 py-4 text-brand-text outline-none;
-    color-scheme: light;
-  }
-
-  .date-time-input::-webkit-calendar-picker-indicator {
-    opacity: 0;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    cursor: pointer;
-  }
-
-  .appointment-summary {
-    animation: appointment-summary-in 300ms ease-out both;
-  }
-
-  .date-time-picker {
-    animation: appointment-summary-in 280ms ease-out both;
-  }
-
-  .clock-face-small {
-    @apply relative isolate aspect-square w-full max-w-60 rounded-full bg-brand-cream-light;
-  }
-
-  .clock-number-small {
-    @apply absolute z-10 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-sm font-semibold transition-colors;
-  }
-
-  .clock-number-small.selected {
-    @apply bg-brand-green text-white shadow-bento;
-  }
-
-  .clock-hand-small {
-    @apply pointer-events-none absolute bottom-1/2 left-1/2 h-[37.5%] w-0.5 origin-bottom bg-brand-green;
-  }
-
-  .clock-dot-small {
-    @apply pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-green;
-  }
+  .panel { @apply m-0 ml-auto h-dvh max-h-none w-full max-w-none bg-hoja p-0 text-tinta md:w-[520px]; }
+  .panel::backdrop, .dialogo::backdrop { background: rgb(50 48 26 / 45%); }
+  .panel[open] { animation: entra-panel 200ms cubic-bezier(.22, 1, .36, 1); }
+  .dialogo { @apply m-auto w-[calc(100%-32px)] max-w-[460px] rounded-[20px] bg-hoja p-6 text-tinta md:rounded-2xl; }
+  .dialogo[open], .aviso-flotante { animation: entra-dialogo 160ms cubic-bezier(.22, 1, .36, 1); }
+  .hueso { @apply rounded-lg bg-borde; animation: hueso 1.4s ease-in-out infinite alternate; }
 }
 
-@keyframes appointment-modal-in {
-  from { opacity: 0; transform: translateY(18px) scale(.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes appointment-summary-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes catalog-rise {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.catalog-reveal {
-  animation: catalog-rise 420ms cubic-bezier(.22, 1, .36, 1) both;
-}
-
-@keyframes header-menu-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes header-active-in {
-  from { opacity: 0.75; transform: translateY(2px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.header-mobile-menu {
-  animation: header-menu-in 180ms ease-out both;
-}
-
-.header-nav-active {
-  animation: header-active-in 220ms cubic-bezier(.22, 1, .36, 1) both;
-}
-
-.header-profile {
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
-}
-
-.header-profile:hover {
-  border-color: rgb(26 26 26 / 25%);
-  background-color: white;
-  box-shadow: 0 4px 12px rgb(26 26 26 / 8%);
-}
+@keyframes entra-panel { from { opacity: 0; transform: translateX(24px); } }
+@keyframes entra-dialogo { from { opacity: 0; transform: translateY(8px); } }
+@keyframes hueso { to { opacity: .5; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .appointment-modal, .appointment-summary, .date-time-picker, .header-mobile-menu, .header-nav-active, .catalog-reveal { animation: none; }
-  .date-time-field, .date-time-field::after, .header-profile, .header-nav-link, .header-nav-indicator { transition: none; }
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Solo se imprime el comprobante o el resumen del cierre, en papel de 80 mm. */
+@media print {
+  body.imprime-recibo > *:not(.recibo-impreso) { display: none !important; }
+  html, body { background: #FFF; }
+}
+.recibo-impreso { display: none; }
+@media print { .recibo-impreso { display: block; } }

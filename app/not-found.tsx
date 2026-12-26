@@ -1,16 +1,22 @@
 import Link from "next/link";
+import { MessageCircle } from "lucide-react";
+import Logo from "@/components/layout/Logo";
+import { Ola } from "@/components/ui/piezas";
+import { WHATSAPP_URL } from "@/lib/contacto";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-brand-screen flex items-center justify-center p-4">
-      <div className="text-center">
-        <h1 className="font-display text-7xl font-bold text-brand-green/30">404</h1>
-        <h2 className="font-display text-2xl font-bold mt-4">Página no encontrada</h2>
-        <p className="text-brand-text-light mt-2">Lo sentimos, la página que buscas no existe.</p>
-        <Link href="/dashboard" className="btn-primary inline-block mt-6">
-          Volver al Inicio
-        </Link>
+    <main className="grid min-h-dvh grid-rows-[1fr_auto_1fr] justify-items-center overflow-hidden bg-pared px-5 py-7 text-center md:px-12 md:py-10">
+      <Link href="/" className="flex min-h-11 items-start self-start"><Logo className="w-[170px] md:w-[210px]" /></Link>
+      <div className="flex max-w-[640px] flex-col items-center gap-5">
+        <h1 className="font-titulo text-[42px] leading-[1.04] [text-wrap:balance] md:text-[68px]">Esta página no existe</h1>
+        <p className="text-lg [text-wrap:balance]">Puede que el enlace esté mal escrito o que la página haya cambiado.</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link href="/#servicios" className="btn btn-pri btn-alto">Ver servicios y precios</Link>
+          <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="btn btn-sec btn-alto"><MessageCircle size={18} strokeWidth={1.6} />Escribir por WhatsApp</a>
+        </div>
       </div>
-    </div>
+      <div className="w-[calc(100%+96px)] self-end"><Ola alto={60} /></div>
+    </main>
   );
 }

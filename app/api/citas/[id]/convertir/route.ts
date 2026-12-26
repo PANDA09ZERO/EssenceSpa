@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireEmployeeRequest } from "@/lib/employee-api-auth";
+import { requireEmployeeRequest, STAFF } from "@/lib/employee-api-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 /**
@@ -8,7 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
  * cita. Si el enlace falla, elimina el cliente recién creado.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await requireEmployeeRequest(request);
+  const session = await requireEmployeeRequest(request, STAFF);
   if ("error" in session) return session.error;
   const supabase = createSupabaseAdminClient();
   const { id } = await params;

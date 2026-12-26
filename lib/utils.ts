@@ -5,66 +5,36 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat("es-PE", {
-    style: "currency",
-    currency: "PEN",
-    minimumFractionDigits: 2,
-  }).format(amount);
+/** S/ 1,234.50 */
+export function soles(monto: number | string | null | undefined): string {
+  return `S/\u00a0${(Number(monto) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function formatDate(date: string): string {
-  return new Date(date).toLocaleDateString("es-PE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
+/** 14:30 → 2:30 p. m. (sin saltos de línea entre la hora y el sufijo). */
 export function formatTime(time: string): string {
   const [hours, minutes] = time.split(":");
   const h = parseInt(hours, 10);
-  const suffix = h >= 12 ? "p.m." : "a.m.";
-  const hour12 = h % 12 || 12;
-  return `${hour12}:${minutes} ${suffix}`;
+  return `${h % 12 || 12}:${minutes} ${h >= 12 ? "p" : "a"}.\u00a0m.`.replace(" ", "\u00a0");
 }
 
-export function formatDateTime(date: string): string {
-  return `${formatDate(date)} ${formatTime(date.split("T")[1] || date.split(" ")[1] || "00:00")}`;
+/** Hora de Lima de un registro guardado en UTC. */
+export function horaDe(fecha: string): string {
+  return formatTime(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit" }).format(new Date(fecha)));
 }
 
-export function getInitials(name: string): string {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-}
-
-export function getDaysOfWeek(): string[] {
-  return ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-}
-
-export function getDayName(date: Date): string {
-  const days = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-  return days[date.getDay()];
-}
-
-export function generateId(): string {
-  return Math.random().toString(36).substring(2, 10);
-}
-
-const LOWERCASE_WORDS = new Set(["de", "del", "la", "las", "el", "los", "y", "con", "en", "a", "o", "para", "por"]);
-
-// Los nombres de servicios se registran en MAYÚSCULAS; para mostrarlos se pasan a
-// formato título ("MANICURA EN GEL" → "Manicura en Gel"). Respeta nombres ya escritos con minúsculas.
+// Los servicios se registran en MAYÚSCULAS; para mostrarlos se pasan a oración
+// ("MANICURA EN GEL" → "Manicura en gel"). Respeta nombres ya escritos con minúsculas.
 export function formatServiceName(name: string | null | undefined): string {
   const trimmed = (name || "").trim();
   if (trimmed !== trimmed.toLocaleUpperCase("es") || !/[A-ZÁÉÍÓÚÑ]/.test(trimmed)) return trimmed;
-  return trimmed
-    .toLocaleLowerCase("es")
-    .split(/\s+/)
-    .map((word, index) => (index > 0 && LOWERCASE_WORDS.has(word) ? word : word.charAt(0).toLocaleUpperCase("es") + word.slice(1)))
-    .join(" ");
+  return trimmed.charAt(0) + trimmed.slice(1).toLocaleLowerCase("es");
+}
+
+/** Busca sin distinguir mayúsculas ni tildes. */
+export const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** Enlace de WhatsApp para un celular peruano; null si el número no sirve. */
+export function whatsapp(telefono: string | null | undefined): string | null {
+  const digits = (telefono || "").replace(/\D/g, "").replace(/^51(?=9\d{8}$)/, "");
+  return /^9\d{8}$/.test(digits) ? `https://wa.me/51${digits}` : null;
 }

@@ -1,41 +1,23 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  content: [
-    "./pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./app/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ["./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        brand: {
-          screen: "#E5E6E8",
-          cream: "#F7F6F1",
-          green: "#1A1A1A",
-          gold: "#9D9488",
-          "gold-light": "#9D9488",
-          terracotta: "#9D9488",
-          "green-dark": "#1A1A1A",
-          "green-light": "#6D727A",
-          "cream-light": "#F7F6F1",
-          "cream-dark": "#E5E6E8",
-          text: "#1A1A1A",
-          "text-light": "#9D9488",
-        },
+        papel: "#F4F4EE",
+        hoja: "#FFFFFF",
+        tinta: { DEFAULT: "#32301A", suave: "#5C5A46" },
+        borde: { DEFAULT: "#DDDCCF", campo: "#A9A893", boton: "#B9B8A4" },
+        gris: "#E6E5D9",
+        oliva: { DEFAULT: "#4A4B22", suave: "#E8E9D8" },
+        luz: { DEFAULT: "#F2C14E", suave: "#FBF0D2", texto: "#5A4308" },
+        vino: { DEFAULT: "#6E2436", suave: "#F6E6E8", borde: "#CFA7AE" },
+        pared: "#C9C3B4",
       },
       fontFamily: {
-        display: ["var(--font-playfair)", "Playfair Display", "Georgia", "serif"],
-        body: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
-      },
-      borderRadius: {
-        bento: "16px",
-        card: "20px",
-      },
-      boxShadow: {
-        bento: "0 4px 24px rgba(26, 26, 26, 0.08)",
-        "bento-hover": "0 8px 32px rgba(26, 26, 26, 0.12)",
-        soft: "0 2px 12px rgba(26, 26, 26, 0.05)",
+        titulo: ["var(--font-titulo)", "Optima", "Candara", "sans-serif"],
+        texto: ["var(--font-texto)", "system-ui", "sans-serif"],
       },
     },
   },

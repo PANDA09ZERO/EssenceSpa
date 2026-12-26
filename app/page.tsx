@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
+import { limaTodayKey } from "@/lib/lima-time";
 import PublicCatalog from "./public-catalog";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Essence Spa | Servicios y promociones",
-  description: "Descubre los servicios y promociones vigentes de Essence Spa.",
+  title: "Essence Spa: uñas, cejas y pestañas",
+  description: "Elige tus servicios, mira cuánto cuestan y coordina tu hora por WhatsApp.",
 };
 
 export interface PublicService {
@@ -41,7 +42,7 @@ export default async function Home() {
     supabase.from("promociones").select("id, nombre, descripcion, descuento, fecha_inicio, fecha_fin, activa").order("created_at", { ascending: false }),
   ]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = limaTodayKey();
   const services = ((servicesResult.data || []) as PublicService[])
     .filter((service) => service.estado !== "inactivo");
   const promotions = ((promotionsResult.data || []) as PublicPromotion[])

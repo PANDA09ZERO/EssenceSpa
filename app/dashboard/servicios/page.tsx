@@ -1,248 +1,156 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
-import { FormEvent, useEffect, useState } from "react";
-import { Clock, DollarSign, Edit2, Filter, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Image as Foto, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useSupabase } from "@/components/layout/SupabaseProvider";
+import { avisar, Aviso, Campo, Cargando, Encabezado, Interruptor, Mensaje, NoCargo } from "@/components/ui/piezas";
+import { Dialogo, Panel } from "@/components/ui/ventanas";
+import { plural } from "@/components/calendar/cita-utils";
 import { supabase } from "@/lib/supabase";
-import { apiFetch } from "@/lib/api-fetch";
-import { formatServiceName } from "@/lib/utils";
+import { pedir, useDatos, useGuardar } from "@/lib/usar-datos";
+import { formatServiceName, normalizar, soles } from "@/lib/utils";
 
-interface Servicio {
-  id: string;
-  nombre: string;
-  descripcion: string | null;
-  categoria: string;
-  precio: number;
-  duracion: number;
-  imagen: string | null;
-  icono: string | null;
-  estado: "activo" | "inactivo";
-}
+interface Servicio { id: string; nombre: string; descripcion: string | null; categoria: string | null; precio: number; duracion: number; imagen: string | null; estado: "activo" | "inactivo" }
+interface Categoria { id: string; nombre: string; descripcion: string | null; icono: string | null }
 
-interface Categoria {
-  nombre: string;
-}
-
-interface ServicioForm {
-  nombre: string;
-  descripcion: string;
-  categoria: string;
-  precio: string;
-  duracion: string;
-  imagen: string;
-}
-
-const emptyForm: ServicioForm = { nombre: "", descripcion: "", categoria: "", precio: "", duracion: "", imagen: "" };
+const nombreCategoria = (s: Servicio) => s.categoria?.trim() || "Sin categoría";
 
 export default function ServiciosPage() {
-  const [search, setSearch] = useState("");
-  const [categoria, setCategoria] = useState("Todas");
-  const [servicios, setServicios] = useState<Servicio[]>([]);
-  const [categoriasDisponibles, setCategoriasDisponibles] = useState<Categoria[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [formError, setFormError] = useState("");
-  const [modalAbierto, setModalAbierto] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const [servicioEditando, setServicioEditando] = useState<Servicio | null>(null);
-  const [form, setForm] = useState<ServicioForm>(emptyForm);
-  const [imagenSeleccionada, setImagenSeleccionada] = useState<File | null>(null);
-  const [imagenPreview, setImagenPreview] = useState("");
+  const { user } = useSupabase();
+  const admin = user?.role === "admin";
+  const datos = useDatos<{ data: Servicio[] }>("/api/servicios");
+  const categorias = useDatos<{ data: Categoria[] }>(admin ? "/api/categorias" : null);
+  const [texto, setTexto] = useState("");
+  const [ventana, setVentana] = useState<{ servicio: Servicio | null } | "categorias" | null>(null);
+  const [cambiando, setCambiando] = useState("");
+  const servicios = useMemo(() => datos.datos?.data || [], [datos.datos]);
+  const visibles = servicios.filter((s) => (admin || s.estado === "activo") && normalizar(`${s.nombre} ${s.categoria || ""}`).includes(normalizar(texto)));
+  const grupos = [...new Set(visibles.map(nombreCategoria))].sort((a, b) => a.localeCompare(b));
+  const activos = servicios.filter((s) => s.estado === "activo").length, ocultos = servicios.length - activos;
 
-  useEffect(() => {
-    if (!imagenSeleccionada) {
-      setImagenPreview(form.imagen);
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(imagenSeleccionada);
-    setImagenPreview(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [imagenSeleccionada, form.imagen]);
-
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [serviciosResponse, categoriasResponse] = await Promise.all([
-          apiFetch("/api/servicios"),
-          apiFetch("/api/categorias"),
-        ]);
-        const [serviciosResult, categoriasResult] = await Promise.all([
-          serviciosResponse.json(),
-          categoriasResponse.json(),
-        ]);
-        if (!serviciosResponse.ok) throw new Error(serviciosResult.error || "No se pudieron cargar los servicios");
-        if (!categoriasResponse.ok) throw new Error(categoriasResult.error || "No se pudieron cargar las categorías");
-        const serviciosCargados: Servicio[] = serviciosResult.data || [];
-        const categoriasCargadas: Categoria[] = categoriasResult.data || [];
-        const nombresCategorias = new Set([
-          ...categoriasCargadas.map((item) => item.nombre),
-          ...serviciosCargados.map((item) => item.categoria).filter(Boolean),
-        ]);
-        setServicios(serviciosCargados);
-        setCategoriasDisponibles(Array.from(nombresCategorias, (nombre) => ({ nombre })));
-      } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los datos");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
-  }, []);
-
-  const abrirFormulario = (servicio?: Servicio) => {
-    setServicioEditando(servicio || null);
-    setForm(servicio ? {
-      nombre: servicio.nombre,
-      descripcion: servicio.descripcion || "",
-      categoria: servicio.categoria || "",
-      precio: String(servicio.precio),
-      duracion: String(servicio.duracion),
-      imagen: servicio.imagen || "",
-    } : emptyForm);
-    setImagenSeleccionada(null);
-    setFormError("");
-    setModalAbierto(true);
-  };
-
-  const seleccionarImagen = (file?: File) => {
-    setFormError("");
-    if (!file) {
-      setImagenSeleccionada(null);
-      setForm({ ...form, imagen: "" });
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      setFormError("Selecciona un archivo de imagen.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setFormError("La imagen debe pesar menos de 5 MB.");
-      return;
-    }
-    setImagenSeleccionada(file);
-  };
-
-  const guardarServicio = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setGuardando(true);
-    setFormError("");
-    let imagen = form.imagen.trim() || null;
-
+  const mostrar = async (s: Servicio, activo: boolean) => {
+    setCambiando(s.id);
     try {
-      if (imagenSeleccionada) {
-        const extension = imagenSeleccionada.name.includes(".") ? imagenSeleccionada.name.split(".").pop()?.toLowerCase() : "";
-        const rutaImagen = `${crypto.randomUUID()}${extension && /^[a-z0-9]{1,8}$/.test(extension) ? `.${extension}` : ""}`;
-        const { error: uploadError } = await supabase.storage.from("servicios").upload(rutaImagen, imagenSeleccionada, {
-          cacheControl: "3600",
-          contentType: imagenSeleccionada.type,
-          upsert: false,
-        });
-        if (uploadError) throw new Error(`No se pudo subir la imagen: ${uploadError.message}`);
-        imagen = supabase.storage.from("servicios").getPublicUrl(rutaImagen).data.publicUrl;
-      }
-
-      const body = {
-      nombre: form.nombre.trim(),
-      descripcion: form.descripcion.trim() || null,
-      categoria: form.categoria,
-      precio: Number(form.precio),
-      duracion: Number(form.duracion),
-      imagen,
-      };
-
-      const response = await apiFetch(servicioEditando ? `/api/servicios/${servicioEditando.id}` : "/api/servicios", {
-        method: servicioEditando ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "No se pudo guardar el servicio");
-      setModalAbierto(false);
-      window.location.reload();
-    } catch (saveError) {
-      setFormError(saveError instanceof Error ? saveError.message : "No se pudo guardar el servicio");
-    } finally {
-      setGuardando(false);
-    }
+      await pedir(`/api/servicios/${s.id}`, "PATCH", { ...s, estado: activo ? "activo" : "inactivo" });
+      avisar(`${formatServiceName(s.nombre)} ${activo ? "ya se ve en la página pública" : "está oculto"}`);
+      await datos.recargar();
+    } catch (error) { avisar((error as Error).message); }
+    setCambiando("");
   };
 
-  const categorias = ["Todas", ...Array.from(new Set(servicios.map((servicio) => servicio.categoria).filter(Boolean)))];
-  const filtered = servicios.filter((servicio) => {
-    const matchSearch = servicio.nombre.toLowerCase().includes(search.toLowerCase());
-    const matchCategoria = categoria === "Todas" || servicio.categoria === categoria;
-    return matchSearch && matchCategoria;
+  return <>
+    <Encabezado titulo="Servicios" sub={admin ? datos.datos && `${activos} a la venta${ocultos ? ` y ${plural(ocultos, "oculto", "ocultos")} en la página pública` : ""}` : "Lista de precios para consultar"}>
+      {admin && <><button type="button" className="btn btn-pri max-md:px-3" disabled={!categorias.datos} onClick={() => setVentana({ servicio: null })}><Plus size={18} strokeWidth={1.6} />Agregar servicio</button><button type="button" className="btn btn-sec max-md:px-3" disabled={!categorias.datos} onClick={() => setVentana("categorias")}>Editar categorías</button></>}
+    </Encabezado>
+    {servicios.length > 0 && <Campo etiqueta="Buscar servicio" className="w-full max-w-[480px]"><input type="search" placeholder="Por ejemplo, gel" value={texto} onChange={(e) => setTexto(e.target.value)} /></Campo>}
+    {datos.cargando ? <Cargando /> : datos.error && !datos.datos ? <NoCargo titulo="No se pudieron cargar los servicios" onRetry={datos.recargar}>{datos.error}</NoCargo>
+      : visibles.length === 0 ? <div className="tarjeta"><Mensaje titulo={texto ? "No hay servicios con ese nombre" : "Aún no hay servicios"}>{texto ? "Prueba con otra palabra." : admin ? "Agrega el primero para poder agendarlo." : "Administración puede agregarlos."}</Mensaje></div>
+      : grupos.map((grupo) => <section key={grupo}>
+        <div className="mb-2 flex items-baseline justify-between"><h2 className="titulo-2">{grupo}</h2>{admin && <span aria-hidden="true" className="chico max-md:hidden">Visible</span>}</div>
+        <ul className="lista">{visibles.filter((s) => nombreCategoria(s) === grupo).map((s) => {
+          const nombre = formatServiceName(s.nombre);
+          const texto = <><span className="text-base font-semibold [overflow-wrap:anywhere]">{nombre}</span><span className="chico">{s.duracion} min{s.estado === "activo" ? "" : ", oculto"}</span></>;
+          return <li key={s.id} className="flex items-center gap-3 py-2.5 md:gap-[18px]">
+            <span className="flex h-[52px] w-[52px] flex-none items-center justify-center overflow-hidden rounded-[10px] bg-oliva-suave">{s.imagen ? <img src={s.imagen} alt="" loading="lazy" className="h-full w-full object-cover" /> : <img src="/marca/e-oliva.png" alt="" className="h-[22px] opacity-50" />}</span>
+            {admin ? <button type="button" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg text-left" onClick={() => setVentana({ servicio: s })}>{texto}</button> : <div className="flex min-w-0 flex-1 flex-col">{texto}</div>}
+            <span className="whitespace-nowrap text-base font-semibold tabular-nums">{soles(s.precio)}</span>
+            {admin && <Interruptor activo={s.estado === "activo"} disabled={cambiando === s.id} etiqueta={`Mostrar ${nombre} en la página pública`} onChange={(v) => void mostrar(s, v)} />}
+          </li>;
+        })}</ul>
+      </section>)}
+    {ventana === "categorias" && <Categorias lista={categorias.datos?.data || []} servicios={servicios} onClose={() => setVentana(null)} onCambio={() => { void categorias.recargar(); void datos.recargar(); }} />}
+    {ventana && ventana !== "categorias" && <ServicioForm servicio={ventana.servicio} categorias={[...new Set([...(categorias.datos?.data || []).map((c) => c.nombre), ...servicios.map((s) => s.categoria || "")].filter(Boolean))]} onClose={() => setVentana(null)} onSaved={() => { setVentana(null); void datos.recargar(); }} />}
+  </>;
+}
+
+const TIPOS_FOTO = ["image/jpeg", "image/png", "image/webp"];
+
+function ServicioForm({ servicio, categorias, onClose, onSaved }: { servicio: Servicio | null; categorias: string[]; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState({ nombre: servicio?.nombre || "", categoria: servicio?.categoria || "", precio: servicio ? String(servicio.precio) : "", duracion: servicio ? String(servicio.duracion) : "60", descripcion: servicio?.descripcion || "" });
+  const [activo, setActivo] = useState(servicio?.estado !== "inactivo");
+  const [foto, setFoto] = useState<File | null>(null);
+  const [vista, setVista] = useState(servicio?.imagen || "");
+  const [eliminar, setEliminar] = useState(false);
+  const { ocupado, error, setError, guardar } = useGuardar();
+  const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+
+  useEffect(() => {
+    if (!foto) return;
+    const url = URL.createObjectURL(foto);
+    setVista(url);
+    return () => URL.revokeObjectURL(url);
+  }, [foto]);
+
+  const elegirFoto = (archivo?: File) => {
+    if (!archivo) return;
+    if (!TIPOS_FOTO.includes(archivo.type)) return setError("Esa foto no sirve. Usa una en JPG, PNG o WebP.");
+    if (archivo.size > 5 * 1024 * 1024) return setError("La foto pesa más de 5 MB. Elige una más liviana.");
+    setError(""); setFoto(archivo);
+  };
+
+  const enviar = (estado = activo ? "activo" : "inactivo") => guardar(async () => {
+    let imagen = servicio?.imagen || null;
+    if (foto) {
+      const ruta = `${crypto.randomUUID()}.${foto.type.split("/")[1]}`;
+      const { error: falla } = await supabase.storage.from("servicios").upload(ruta, foto, { cacheControl: "3600", contentType: foto.type, upsert: false });
+      if (falla) throw new Error(`No se pudo subir la foto: ${falla.message}`);
+      imagen = supabase.storage.from("servicios").getPublicUrl(ruta).data.publicUrl;
+    }
+    await pedir(servicio ? `/api/servicios/${servicio.id}` : "/api/servicios", servicio ? "PATCH" : "POST", { nombre: f.nombre.trim(), categoria: f.categoria, precio: Number(f.precio.replace(",", ".")), duracion: Number(f.duracion), descripcion: f.descripcion.trim() || null, imagen, estado });
+    avisar(`${formatServiceName(f.nombre)}: ${estado === "inactivo" && servicio?.estado === "activo" ? "oculto" : "guardado"}`);
+    onSaved();
   });
 
-  const stats = {
-    total: servicios.length,
-    activos: servicios.filter((servicio) => servicio.estado === "activo").length,
-    categorias: Math.max(categorias.length - 1, 0),
-    avgPrecio: servicios.length
-      ? (servicios.reduce((total, servicio) => total + Number(servicio.precio), 0) / servicios.length).toFixed(0)
-      : "0",
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-bold text-brand-green">Servicios</h1>
-          <p className="text-brand-text-light mt-1">Administra los servicios de tu salón</p>
-        </div>
-        <button type="button" className="btn-primary flex items-center gap-2" onClick={() => abrirFormulario()}><Plus size={18} /> Nuevo Servicio</button>
+  return <>
+    <Panel titulo={servicio ? "Editar servicio" : "Agregar servicio"} sub={servicio && formatServiceName(servicio.nombre)} onClose={onClose} onSubmit={() => void enviar()} ocupado={ocupado} pie={<>
+      <button type="submit" className="btn btn-pri btn-alto w-full" disabled={ocupado}>{ocupado ? "Guardando…" : servicio ? "Guardar cambios" : "Agregar servicio"}</button>
+      {servicio && <button type="button" className="btn btn-link text-vino" disabled={ocupado} onClick={() => { setError(""); setEliminar(true); }}>Eliminar servicio</button>}
+    </>}>
+      {error && !eliminar && <Aviso tipo="mal" titulo="No se guardó">{error}</Aviso>}
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="flex h-[120px] w-[120px] flex-none items-center justify-center overflow-hidden rounded-[14px] bg-oliva-suave">{vista ? <img src={vista} alt="Foto del servicio" className="h-full w-full object-cover" /> : <img src="/marca/e-oliva.png" alt="" className="h-11 opacity-50" />}</span>
+        <div className="flex flex-col gap-2"><label className="btn btn-sec cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#B5831A]"><Foto size={18} strokeWidth={1.6} />{vista ? "Cambiar foto" : "Poner foto"}<input type="file" accept={TIPOS_FOTO.join()} className="sr-only" onChange={(e) => elegirFoto(e.target.files?.[0])} /></label><span className="chico">JPG, PNG o WebP, hasta 5 MB</span></div>
       </div>
-
-      {modalAbierto && <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-bento w-full max-w-lg max-h-[90vh] overflow-y-auto">
-          <div className="flex items-center justify-between p-6 border-b border-brand-cream-dark">
-            <h2 className="font-display text-xl font-bold">{servicioEditando ? "Editar servicio" : "Nuevo servicio"}</h2>
-            <button type="button" onClick={() => setModalAbierto(false)} className="p-2 rounded-xl hover:bg-brand-cream" aria-label="Cerrar"><X size={20} /></button>
-          </div>
-          <form onSubmit={guardarServicio} className="p-6 space-y-4">
-            <div><label className="label-field">Nombre *</label><input required className="input-field" value={form.nombre} onChange={(event) => setForm({ ...form, nombre: event.target.value })} /></div>
-            <div><label className="label-field">Descripción</label><textarea className="input-field min-h-20" value={form.descripcion} onChange={(event) => setForm({ ...form, descripcion: event.target.value })} /></div>
-            <div><label className="label-field">Categoría *</label><select required className="input-field" value={form.categoria} onChange={(event) => setForm({ ...form, categoria: event.target.value })}><option value="">Seleccionar categoría</option>{categoriasDisponibles.map((item) => <option key={item.nombre} value={item.nombre}>{item.nombre}</option>)}</select></div>
-            <div className="grid grid-cols-2 gap-4">
-              <div><label className="label-field">Precio *</label><input required min="0" step="0.01" type="number" className="input-field" value={form.precio} onChange={(event) => setForm({ ...form, precio: event.target.value })} /></div>
-              <div><label className="label-field">Duración (minutos) *</label><input required min="1" step="1" type="number" className="input-field" value={form.duracion} onChange={(event) => setForm({ ...form, duracion: event.target.value })} /></div>
-            </div>
-            <div>
-              <label className="label-field">Imagen de referencia (opcional)</label>
-              <input type="file" accept="image/*" className="input-field file:mr-3 file:rounded-md file:border-0 file:bg-brand-green/10 file:px-3 file:py-2 file:text-brand-green" onChange={(event) => seleccionarImagen(event.target.files?.[0])} />
-              {imagenPreview && <div className="mt-3 flex items-center gap-3"><img src={imagenPreview} alt="Vista previa de la imagen del servicio" className="h-20 w-20 rounded-xl object-cover" /><button type="button" className="text-sm text-red-600" onClick={() => seleccionarImagen()}>Quitar imagen</button></div>}
-              <p className="mt-1 text-xs text-brand-text-light">JPG, PNG, WebP u otro formato de imagen. Máximo 5 MB.</p>
-            </div>
-            {formError && <p className="text-sm text-red-500">{formError}</p>}
-            <button className="btn-primary w-full" disabled={guardando || categoriasDisponibles.length === 0}>{guardando ? "Guardando..." : "Guardar servicio"}</button>
-            {categoriasDisponibles.length === 0 && <p className="text-sm text-brand-text-light">Primero agrega una categoría para poder crear servicios.</p>}
-          </form>
-        </div>
-      </div>}
-
-      <div className="bento-grid-4">
-        <div className="bento-card flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-brand-green/10 flex items-center justify-center text-brand-green"><Sparkles size={20} /></div><div><p className="font-display text-2xl font-bold text-brand-green">{stats.total}</p><p className="text-sm text-brand-text-light">Total Servicios</p></div></div>
-        <div className="bento-card flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center text-green-600"><Clock size={20} /></div><div><p className="font-display text-2xl font-bold text-green-600">{stats.activos}</p><p className="text-sm text-brand-text-light">Activos</p></div></div>
-        <div className="bento-card flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-brand-gold/10 flex items-center justify-center text-brand-gold"><DollarSign size={20} /></div><div><p className="font-display text-2xl font-bold text-brand-gold">S/ {stats.avgPrecio}</p><p className="text-sm text-brand-text-light">Precio Promedio</p></div></div>
-        <div className="bento-card flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-yellow-100 flex items-center justify-center text-yellow-600"><Filter size={20} /></div><div><p className="font-display text-2xl font-bold text-yellow-600">{stats.categorias}</p><p className="text-sm text-brand-text-light">Categorías</p></div></div>
+      <Campo etiqueta="Nombre *"><input required maxLength={120} {...campo("nombre")} /></Campo>
+      <Campo etiqueta="Categoría *"><select required {...campo("categoria")}><option value="">Elegir categoría</option>{categorias.map((c) => <option key={c} value={c}>{c.trim()}</option>)}</select></Campo>
+      <div className="flex flex-wrap gap-3">
+        <Campo etiqueta="Precio (S/) *" className="flex-[1_1_130px]"><input required inputMode="decimal" pattern="\d{1,5}([.,]\d{1,2})?" title="Un monto, por ejemplo 55 o 55.50" {...campo("precio")} /></Campo>
+        <Campo etiqueta="Duración (minutos) *" className="flex-[1_1_130px]"><input type="number" required min={1} max={1440} step={1} inputMode="numeric" {...campo("duracion")} /></Campo>
       </div>
+      <Campo etiqueta="Qué incluye"><textarea maxLength={1000} {...campo("descripcion")} /></Campo>
+      <div className="flex items-center gap-3 border-t border-borde pt-3"><div className="flex-1"><p className="font-semibold">Mostrar en la página pública</p><p className="chico">Si lo ocultas, sigue en las citas anteriores</p></div><Interruptor activo={activo} etiqueta="Mostrar en la página pública" onChange={setActivo} /></div>
+      {servicio && Number(f.precio.replace(",", ".")) !== Number(servicio.precio) && <Aviso titulo="Las citas ya agendadas conservan su precio">El precio nuevo vale para las próximas.</Aviso>}
+    </Panel>
+    {eliminar && servicio && <Dialogo titulo={`¿Eliminar ${formatServiceName(servicio.nombre).toLocaleLowerCase("es")}?`} volver="No eliminar" confirmar={error ? "Ocultar servicio" : "Eliminar servicio"} tono={error ? "btn-pri" : "btn-dan"} ocupado={ocupado} onClose={() => { setError(""); setEliminar(false); }}
+      onConfirm={() => error ? void enviar("inactivo") : void guardar(async () => { await pedir(`/api/servicios/${servicio.id}`, "DELETE"); avisar(`Servicio eliminado: ${formatServiceName(servicio.nombre)}`); onSaved(); })}>
+      {error ? <Aviso tipo="mal" titulo="No se eliminó">{error}</Aviso> : <p>Se borrará de la lista y de la página pública, y no se podrá recuperar. Si solo quieres dejar de ofrecerlo por un tiempo, es mejor ocultarlo.</p>}
+    </Dialogo>}
+  </>;
+}
 
-      <div className="bento-card">
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="flex-1 flex items-center gap-3 bg-brand-cream rounded-xl px-4 py-3"><Search className="text-brand-text-light" size={20} /><input type="text" placeholder="Buscar servicio..." value={search} onChange={(event) => setSearch(event.target.value)} className="bg-transparent outline-none flex-1 text-brand-text" /></div>
-          <div className="flex gap-2 flex-wrap">{categorias.map((cat) => <button key={cat} onClick={() => setCategoria(cat)} className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${categoria === cat ? "bg-brand-green text-white" : "bg-brand-green-light text-white hover:bg-brand-text-light"}`}>{cat}</button>)}</div>
-        </div>
-      </div>
+function Categorias({ lista, servicios, onClose, onCambio }: { lista: Categoria[]; servicios: Servicio[]; onClose: () => void; onCambio: () => void }) {
+  const [nueva, setNueva] = useState("");
+  const [editando, setEditando] = useState<Categoria | null>(null);
+  const [eliminando, setEliminando] = useState<Categoria | null>(null);
+  const { ocupado, error, setError, guardar } = useGuardar();
+  const cuantos = (c: Categoria) => servicios.filter((s) => s.categoria === c.nombre).length;
+  const agregar = () => guardar(async () => { await pedir("/api/categorias", "POST", { nombre: nueva }); avisar(`Categoría agregada: ${nueva.trim()}`); setNueva(""); onCambio(); });
+  const renombrar = () => editando && guardar(async () => { await pedir(`/api/categorias/${editando.id}`, "PATCH", editando); avisar("Nombre cambiado"); setEditando(null); onCambio(); });
 
-      {loading && <div className="bento-card text-center text-brand-text-light">Cargando servicios...</div>}
-      {error && <div className="bento-card text-center text-red-500">{error}</div>}
-      {!loading && !error && filtered.length === 0 && <div className="bento-card text-center text-brand-text-light">No hay servicios que coincidan con tu búsqueda.</div>}
-      {!loading && !error && filtered.length > 0 && <div className="bento-grid-3">{filtered.map((servicio) => <div key={servicio.id} className="bento-card group hover:scale-105 transition-transform">
-        <div className="flex items-start justify-between mb-4">{servicio.imagen ? <img src={servicio.imagen} alt={`Referencia de ${servicio.nombre}`} className="w-16 h-16 rounded-2xl object-cover" /> : <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-green/20 to-brand-green/10 flex items-center justify-center text-3xl">{servicio.icono || "✨"}</div>}{servicio.estado === "activo" && <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">Activo</span>}</div>
-        <h3 className="font-display text-lg font-medium mb-2">{formatServiceName(servicio.nombre)}</h3><p className="text-sm text-brand-text-light mb-2">{servicio.categoria}</p>{servicio.descripcion && <p className="text-sm text-brand-text-light mb-4 line-clamp-2">{servicio.descripcion}</p>}
-        <div className="flex items-center justify-between mb-4"><div className="flex items-center gap-2 text-brand-text-light"><Clock size={16} /><span className="text-sm">{servicio.duracion} min</span></div><span className="font-semibold text-brand-green">S/ {Number(servicio.precio).toFixed(2)}</span></div>
-        <div className="flex gap-2 pt-4 border-t border-gray-100"><button type="button" onClick={() => abrirFormulario(servicio)} className="flex-1 py-2 rounded-xl bg-brand-green/10 text-brand-green hover:bg-brand-green/20 transition-colors flex items-center justify-center gap-2"><Edit2 size={16} /> Editar</button><button className="py-2 px-4 rounded-xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors" aria-label={`Eliminar ${servicio.nombre}`}><Trash2 size={16} /></button></div>
-      </div>)}</div>}
-    </div>
-  );
+  return <>
+    <Panel titulo="Categorías" sub="Así se agrupan los servicios en la página pública" onClose={onClose} onSubmit={() => void (editando ? renombrar() : agregar())} ocupado={ocupado} pie={<button type="submit" className="btn btn-pri btn-alto w-full" disabled={ocupado}>{ocupado ? "Guardando…" : editando ? "Guardar nombre" : "Agregar categoría"}</button>}>
+      {error && !eliminando && <Aviso tipo="mal" titulo="No se guardó">{error}</Aviso>}
+      <ul className="m-0 list-none p-0">{lista.map((c) => <li key={c.id} className="flex items-center gap-1 border-b border-borde py-2">
+        {editando?.id === c.id
+          ? <><Campo etiqueta={`Nombre nuevo de ${c.nombre.trim()}`} className="flex-1"><input required maxLength={120} value={editando.nombre} onChange={(e) => setEditando({ ...editando, nombre: e.target.value })} /></Campo><button type="button" className="btn btn-link self-end" onClick={() => { setEditando(null); setError(""); }}>Cancelar</button></>
+          : <><div className="min-w-0 flex-1"><p className="text-base font-semibold">{c.nombre.trim()}</p><p className="chico">{plural(cuantos(c), "servicio", "servicios")}</p></div>
+            <button type="button" className="btn-icono" aria-label={`Cambiar nombre de ${c.nombre.trim()}`} onClick={() => { setError(""); setEditando(c); }}><Pencil size={16} strokeWidth={1.6} /></button>
+            <button type="button" className="btn-icono text-vino disabled:opacity-40" disabled={cuantos(c) > 0} aria-label={`Eliminar ${c.nombre.trim()}`} onClick={() => { setError(""); setEliminando(c); }}><Trash2 size={16} strokeWidth={1.6} /></button></>}
+      </li>)}</ul>
+      <p className="chico">Para eliminar una categoría, primero mueve sus servicios a otra.</p>
+      {!editando && <Campo etiqueta="Categoría nueva"><input required maxLength={120} value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder="Por ejemplo, Tratamientos" /></Campo>}
+    </Panel>
+    {eliminando && <Dialogo titulo={`¿Eliminar la categoría ${eliminando.nombre.trim()}?`} volver="Mantener" confirmar="Eliminar categoría" ocupado={ocupado} onClose={() => { setError(""); setEliminando(null); }} onConfirm={() => guardar(async () => { await pedir(`/api/categorias/${eliminando.id}`, "DELETE"); avisar("Categoría eliminada"); setEliminando(null); onCambio(); })}><p>No tiene servicios. Podrás crearla otra vez si la necesitas.</p>{error && <Aviso tipo="mal" titulo="No se eliminó">{error}</Aviso>}</Dialogo>}
+  </>;
 }

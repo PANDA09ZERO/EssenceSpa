@@ -1,31 +1,27 @@
 import type { Appointment } from "./types";
 
 export interface WorkerColor {
-  /** Nombre del tono, útil para depurar o mostrar en una leyenda. */
-  name: string;
-  /** Tono principal: bordes, puntos y avatar. */
+  /** Tono de la uña y del borde de sus citas. */
   solid: string;
-  /** Fondo suave para bloques de cita. */
+  /** Letra legible sobre la uña. */
+  ink: string;
+  /** Fondo suave de sus citas; el texto encima siempre es tinta. */
   soft: string;
-  /** Texto legible sobre el fondo suave. */
-  text: string;
 }
 
-// Tonos apagados y terrosos que conviven con el carbón, la crema y el taupe
-// de Essence. Todos los textos cumplen contraste AA sobre su fondo suave.
-// Ordenados para que los primeros tonos sean los más distintos entre sí.
+// Esmaltes del local. Los primeros son los más distintos entre sí; las letras cumplen contraste AA.
 export const WORKER_PALETTE: WorkerColor[] = [
-  { name: "Salvia", solid: "#6F8A73", soft: "#EDF2EC", text: "#3D523F" },
-  { name: "Arcilla", solid: "#B4775C", soft: "#F7ECE6", text: "#6B3F2C" },
-  { name: "Pizarra", solid: "#5F7C96", soft: "#EBF0F5", text: "#34495C" },
-  { name: "Ocre", solid: "#A88A4E", soft: "#F6F0E2", text: "#5E4A22" },
-  { name: "Ciruela", solid: "#8B6787", soft: "#F3ECF2", text: "#553D52" },
-  { name: "Laguna", solid: "#5E8A88", soft: "#EAF2F1", text: "#335250" },
-  { name: "Rosa palo", solid: "#B97F8E", soft: "#F7ECEF", text: "#6B3E4A" },
-  { name: "Taupe", solid: "#8A8076", soft: "#F1EFEC", text: "#4E4740" },
+  { solid: "#7A2B3D", ink: "#FFFFFF", soft: "#F4E7E9" },
+  { solid: "#E3B341", ink: "#32301A", soft: "#FBF3DD" },
+  { solid: "#E2A9B2", ink: "#32301A", soft: "#FBF0F1" },
+  { solid: "#567263", ink: "#FFFFFF", soft: "#E9EFEB" },
+  { solid: "#32301A", ink: "#FFFFFF", soft: "#EDECE4" },
+  { solid: "#3E6C8F", ink: "#FFFFFF", soft: "#E6EEF4" },
+  { solid: "#A9552A", ink: "#FFFFFF", soft: "#F7EAE2" },
+  { solid: "#6F5490", ink: "#FFFFFF", soft: "#EEEAF4" },
 ];
 
-export const UNASSIGNED_COLOR: WorkerColor = { name: "Sin asignar", solid: "#A8A29E", soft: "#F5F5F4", text: "#57534E" };
+export const UNASSIGNED_COLOR: WorkerColor = { solid: "#D3D1C2", ink: "#32301A", soft: "#EFEEE6" };
 
 export interface WorkerRef { id: string; created_at?: string | null }
 

@@ -61,20 +61,20 @@ export function isValidDateKey(value: unknown): value is string {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-/** "Viernes, 30 de octubre" (a mediodía para que no se corra la fecha). */
+const enFecha = (key: string, opciones: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("es-PE", { ...opciones, timeZone: "UTC" }).format(new Date(`${key.slice(0, 10)}T12:00:00Z`)).replace(",", "");
+
+/** "Viernes 30 de octubre" */
 export function formatDayLabel(key: string): string {
-  const label = new Date(`${key}T12:00:00`).toLocaleDateString("es-PE", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+  const label = enFecha(key, { weekday: "long", day: "numeric", month: "long" });
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** "30 oct" para rangos compactos. */
-export function formatShortDay(key: string): string {
-  return new Date(`${key}T12:00:00`).toLocaleDateString("es-PE", {
-    day: "2-digit",
-    month: "short",
-  });
+/** "30 oct 2026" */
+export const formatShortDay = (key: string) => enFecha(key, { day: "numeric", month: "short", year: "numeric" }).replace(".", "");
+
+/** "Diciembre de 2026" */
+export function formatMonth(key: string): string {
+  const label = enFecha(key, { month: "long", year: "numeric" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }

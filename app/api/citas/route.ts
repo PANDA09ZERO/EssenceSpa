@@ -1,22 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isUuid } from "@/lib/api-input";
 import { isValidDateKey } from "@/lib/lima-time";
-import { requireEmployeeRequest } from "@/lib/employee-api-auth";
+import { requireEmployeeRequest, STAFF } from "@/lib/employee-api-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { conflictMessage, findEmpleadoConflict, toHHMM, toMinutes } from "@/lib/cita-conflicts";
+import { citasSelect } from "@/lib/citas-access";
 
-const CITAS_SELECT = "id, id_cliente, id_empleado, id_servicio, fecha, hora_inicio, hora_fin, estado, notas, total, nombre_invitado, telefono_invitado, clientes(nombre, apellido), servicios(nombre, precio, duracion), empleados(nombre, apellido), cita_detalles(id_servicio, servicios(nombre, duracion))";
 
 export async function GET(request: NextRequest) {
   const session = await requireEmployeeRequest(request);
   if ("error" in session) return session.error;
+  const { rol, id: empleadoId } = session.employee;
+  const { searchParams } = request.nextUrl;
   const supabase = createSupabaseAdminClient();
-  const { data, error } = await supabase.from("citas").select(CITAS_SELECT).order("fecha", { ascending: true }).order("hora_inicio", { ascending: true });
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  // Supabase entrega como máximo 1000 filas por consulta: se lee por páginas.
+  const data: unknown[] = [];
+  for (let from = 0; ; from += 1000) {
+    let query = supabase.from("citas").select(citasSelect(rol)).order("fecha", { ascending: true }).order("hora_inicio", { ascending: true }).order("id");
+    // Quien atiende solo ve sus propias citas.
+    if (!STAFF.roles.includes(rol)) query = query.eq("id_empleado", empleadoId);
+    const desde = searchParams.get("desde");
+    const hasta = searchParams.get("hasta");
+    const cliente = searchParams.get("cliente");
+    if (isValidDateKey(desde)) query = query.gte("fecha", desde);
+    if (isValidDateKey(hasta)) query = query.lte("fecha", hasta);
+    if (isUuid(cliente)) query = query.eq("id_cliente", cliente);
+    const { data: page, error } = await query.range(from, from + 999);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    data.push(...page);
+    if (page.length < 1000) break;
+  }
   return NextResponse.json({ data });
 }
 
 export async function POST(request: NextRequest) {
-  const session = await requireEmployeeRequest(request);
+  const session = await requireEmployeeRequest(request, STAFF);
   if ("error" in session) return session.error;
   const supabase = createSupabaseAdminClient();
   let body: Record<string, any>;

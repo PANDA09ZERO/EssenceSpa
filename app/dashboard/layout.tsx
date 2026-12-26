@@ -1,12 +1,9 @@
-import Header from "@/components/layout/Header";
-import BottomNav from "@/components/layout/BottomNav";
+import type { Metadata } from "next";
 import DashboardAccess from "@/components/layout/DashboardAccess";
-import InstallSystem from "@/components/layout/InstallSystem";
+import Shell from "@/components/layout/Shell";
+
+export const metadata: Metadata = { title: "Essence Spa, panel", robots: { index: false } };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  return <DashboardAccess><div className="dashboard-shell min-h-screen bg-[#F5F3EE] text-brand-text">
-    <Header />
-    <main className="min-w-0 px-4 pb-40 pt-7 sm:px-8 lg:ml-60 lg:pb-10 lg:pt-9"><div className="mx-auto w-full max-w-[1440px]"><InstallSystem />{children}</div></main>
-    <BottomNav />
-  </div></DashboardAccess>;
+  return <DashboardAccess><Shell>{children}</Shell></DashboardAccess>;
 }

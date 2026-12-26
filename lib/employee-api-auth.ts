@@ -123,5 +123,8 @@ export async function authorizeAdminEmployeeRequest(request: NextRequest) {
   });
 }
 
+/** Agenda, clientes y cobros: administración y recepción. */
+export const STAFF = { roles: ["admin", "recepcionista"], message: "Tu acceso no incluye esta acción. Pídela a recepción o administración" };
+
 /** Solo administración puede modificar catálogo y promociones. */
 export const CATALOG_ADMIN = { roles: ["admin"], message: "Solo un administrador puede modificar el catálogo" };

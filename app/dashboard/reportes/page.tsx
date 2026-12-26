@@ -1,114 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import StatsCard from "@/components/bento/StatCard";
-import Card from "@/components/bento/Card";
-import { BarChart3, Calendar, PieChart, TrendingUp } from "lucide-react";
-import { supabase } from "@/lib/supabase";
-import { apiFetch } from "@/lib/api-fetch";
-import { formatServiceName } from "@/lib/utils";
+import { Cargando, Encabezado, NoCargo } from "@/components/ui/piezas";
+import { formatDayLabel, formatMonth, limaTodayKey } from "@/lib/lima-time";
+import { useDatos } from "@/lib/usar-datos";
+import { cn, formatServiceName, soles } from "@/lib/utils";
 
-interface ReportData {
-  stats: {
-    ingresosMes: number;
-    citasMes: number;
-    promedioDiario: number;
-    servicioTop: string;
-  };
+interface Reporte {
+  stats: { ingresosMes: number; citasMes: number; promedioDiario: number };
   ingresosMensuales: { mes: string; etiqueta: string; total: number }[];
-  serviciosPopulares: { nombre: string; cantidad: number; porcentaje: number }[];
-}
-
-function formatPrice(value: number) {
-  return `S/ ${Number(value).toFixed(2)}`;
+  serviciosPopulares: { nombre: string; cantidad: number }[];
 }
 
 export default function ReportesPage() {
-  const [report, setReport] = useState<ReportData | null>(null);
-  const [error, setError] = useState("");
+  const { datos, error, cargando, recargar } = useDatos<Reporte>("/api/reportes");
+  const hoy = limaTodayKey();
+  const mes = formatMonth(hoy).split(" ")[0].toLowerCase();
+  if (cargando) return <><Encabezado titulo="Reportes" sub="Últimos seis meses" /><Cargando /></>;
+  if (!datos) return <NoCargo titulo="No se pudieron cargar los reportes" onRetry={recargar}>{error}</NoCargo>;
 
-  async function loadReport() {
-    setError("");
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Tu sesión venció. Inicia sesión nuevamente.");
-      const response = await apiFetch("/api/reportes", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "No se pudieron cargar los reportes");
-      setReport(result);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los reportes");
-    }
-  }
-
-  useEffect(() => {
-    void loadReport();
-  }, []);
-
-  const ingresosMaximos = Math.max(...(report?.ingresosMensuales.map((item) => item.total) || [0]));
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-bold text-brand-green">Reportes</h1>
-        <p className="text-brand-text-light mt-1">Información y estadísticas de tu negocio</p>
-      </div>
-
-      {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-        <span>{error}</span>
-        <button type="button" onClick={() => void loadReport()} className="font-semibold underline underline-offset-2">Reintentar</button>
-      </div>}
-
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatsCard icon={TrendingUp} label="Ingresos del mes" value={report ? formatPrice(report.stats.ingresosMes) : "..."} color="text-green-600" />
-        <StatsCard icon={Calendar} label="Citas del mes" value={report?.stats.citasMes ?? "..."} />
-        <StatsCard icon={BarChart3} label="Promedio diario" value={report ? formatPrice(report.stats.promedioDiario) : "..."} />
-        <StatsCard icon={PieChart} label="Servicio más solicitado" value={report?.stats.servicioTop || (report ? "Sin datos" : "...")} />
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card title="Ingresos mensuales">
-          <div className="flex h-64 items-end gap-3 border-b border-l border-brand-green/15 px-3 pb-2 pt-5 sm:gap-5 sm:px-5">
-            {report?.ingresosMensuales.map((item) => (
-              <div key={item.mes} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                <span className="max-w-full truncate text-[10px] text-brand-text-light sm:text-xs">{item.total > 0 ? formatPrice(item.total) : ""}</span>
-                <div className="flex h-full w-full items-end">
-                  <div
-                    title={`${item.etiqueta}: ${formatPrice(item.total)}`}
-                    className="w-full rounded-t-md bg-brand-green transition-[height] duration-500"
-                    style={{ height: ingresosMaximos > 0 ? `${Math.max((item.total / ingresosMaximos) * 100, item.total > 0 ? 4 : 0)}%` : "0%" }}
-                  />
-                </div>
-                <span className="text-xs capitalize text-brand-text-light">{item.etiqueta}</span>
-              </div>
-            ))}
-            {!report && !error && <p className="m-auto text-sm text-brand-text-light">Cargando ingresos...</p>}
-          </div>
-          {report && ingresosMaximos === 0 && <p className="mt-4 text-center text-sm text-brand-text-light">Aún no hay ingresos registrados en este periodo.</p>}
-        </Card>
-
-        <Card title="Servicios más solicitados">
-          <div className="space-y-5">
-            {report?.serviciosPopulares.map((servicio) => (
-              <div key={servicio.nombre} className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="truncate font-medium">{formatServiceName(servicio.nombre)}</p>
-                    <span className="shrink-0 text-sm text-brand-text-light">{servicio.cantidad} {servicio.cantidad === 1 ? "servicio" : "servicios"}</span>
-                  </div>
-                  <div className="mt-2 h-2 w-full rounded-full bg-brand-cream">
-                    <div className="h-2 rounded-full bg-brand-green" style={{ width: `${servicio.porcentaje}%` }} />
-                  </div>
-                </div>
-              </div>
-            ))}
-            {!report && !error && <p className="text-sm text-brand-text-light">Cargando servicios...</p>}
-            {report && report.serviciosPopulares.length === 0 && <p className="text-sm text-brand-text-light">Aún no hay servicios pagados en este periodo.</p>}
-          </div>
-        </Card>
-      </div>
+  const { stats, ingresosMensuales: meses, serviciosPopulares: servicios } = datos;
+  const mayor = Math.max(...meses.map((m) => m.total), 1), masPedido = servicios[0]?.cantidad || 1;
+  const anterior = meses.at(-2)?.total || 0, cambio = stats.ingresosMes - anterior;
+  const cifras = [
+    [`Ingresos de ${mes}`, soles(stats.ingresosMes), anterior ? (cambio === 0 ? "Igual que todo el mes anterior" : `${soles(Math.abs(cambio))} ${cambio > 0 ? "más" : "menos"} que en todo el mes anterior`) : ""],
+    [`Citas de ${mes}`, String(stats.citasMes), "Contando las canceladas"],
+    ["Ingreso promedio por día", soles(stats.promedioDiario), `Contando los ${Number(hoy.slice(8))} días`],
+  ];
+  return <>
+    <Encabezado titulo="Reportes" sub="Últimos seis meses" />
+    <dl className="m-0 grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-8">{cifras.map(([titulo, valor, nota], i) => <div key={titulo} className={cn(i === 0 && "max-md:col-span-2")}><dt className="chico">{titulo}</dt><dd className={cn("m-0 mt-1 font-titulo leading-[1.1]", i ? "text-2xl md:text-3xl" : "text-4xl md:text-[44px]")}>{valor}</dd>{nota && <dd className="chico m-0 mt-1.5">{nota}</dd>}</div>)}</dl>
+    <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
+      <section aria-labelledby="ing" className="tarjeta min-w-0 px-4 py-5 md:p-7 lg:flex-[2_1_460px]">
+        <h2 id="ing" className="titulo-2">Ingresos por mes</h2><p className="texto mb-5 mt-1">En soles. {mes.charAt(0).toUpperCase() + mes.slice(1)} va hasta hoy, {formatDayLabel(hoy).split(" ").slice(1).join(" ")}</p>
+        <ul className="m-0 flex h-[256px] list-none items-end gap-2 p-0 md:h-[336px] md:gap-5">{meses.map((m, i) => { const actual = i === meses.length - 1; return <li key={m.mes} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"><span className={cn("text-xs tabular-nums md:text-[15px]", actual ? "font-semibold" : "font-medium")}>{Math.round(m.total).toLocaleString("en-US")}</span><span aria-hidden="true" className={cn("w-full max-w-[72px]", actual ? "bg-oliva" : "bg-[#CFCEBB]")} style={{ height: `${Math.max(m.total / mayor * 78, .6)}%`, borderRadius: "40% 40% 6px 6px / 24px 24px 6px 6px" }} /><span className={cn("chico", actual && "font-semibold !text-tinta")}>{m.etiqueta}</span></li>; })}</ul>
+      </section>
+      <section aria-labelledby="pop" className="lg:flex-[1_1_280px]">
+        <h2 id="pop" className="titulo-2 mb-3">Lo que más piden</h2>
+        {servicios.length ? <ol className="lista">{servicios.map((s, i) => <li key={s.nombre} className="py-3"><div className="flex justify-between gap-3"><span className={i ? "font-medium" : "font-semibold"}>{formatServiceName(s.nombre)}</span><span className="tabular-nums">{s.cantidad}</span></div><div aria-hidden="true" className="mt-2 h-1.5 rounded bg-gris"><div className={cn("h-1.5 rounded", i ? "bg-[#A7A68A]" : "bg-oliva")} style={{ width: `${s.cantidad / masPedido * 100}%` }} /></div></li>)}</ol> : <p className="texto">Cuando cobres citas, aquí verás qué servicios se piden más.</p>}
+      </section>
     </div>
-  );
+  </>;
 }
