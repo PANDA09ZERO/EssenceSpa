@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeAdminEmployeeRequest } from "@/lib/employee-api-auth";
+import { limaTodayKey } from "@/lib/lima-time";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 const rolesPermitidos = new Set(["admin", "manicurista", "recepcionista"]);
@@ -182,12 +183,19 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
   }
 
+  // Lo que aún no atiende queda sin asignar para que otra persona lo tome.
+  const { data: porAtender, error: citasError } = await admin.from("citas").update({ id_empleado: null })
+    .eq("id_empleado", id).gte("fecha", limaTodayKey()).in("estado", ["pendiente", "confirmada"]).select("id");
+  if (citasError) return NextResponse.json({ error: citasError.message }, { status: 500 });
+
   if (employee.auth_user_id) {
     const { error: deleteAuthError } = await admin.auth.admin.deleteUser(employee.auth_user_id);
     if (deleteAuthError) return NextResponse.json({ error: `No se pudo eliminar la cuenta de acceso: ${deleteAuthError.message}` }, { status: 400 });
   }
 
-  const { error: deleteEmployeeError } = await admin.from("empleados").delete().eq("id", id);
+  // La fila se queda sin rol ni correo: sin acceso, pero sus citas anteriores conservan su nombre.
+  const { error: deleteEmployeeError } = await admin.from("empleados")
+    .update({ rol: null, email: null, telefono: null, auth_user_id: null }).eq("id", id);
   if (deleteEmployeeError) {
     const detail = employee.auth_user_id
       ? `Se eliminó la cuenta de acceso, pero no el perfil del empleado: ${deleteEmployeeError.message}`
@@ -195,5 +203,5 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     return NextResponse.json({ error: detail }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ sinAsignar: porAtender?.length ?? 0 });
 }

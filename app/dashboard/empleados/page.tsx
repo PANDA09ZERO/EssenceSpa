@@ -10,7 +10,7 @@ import { Dialogo, Panel } from "@/components/ui/ventanas";
 import { NOMBRE_ROL } from "@/lib/roles";
 import { pedir, useDatos, useGuardar } from "@/lib/usar-datos";
 
-interface Empleado { id: string; nombre: string; apellido: string; email: string | null; telefono: string | null; cargo: string | null; rol: string; especialidad: string[] | null; created_at?: string | null }
+interface Empleado { id: string; nombre: string; apellido: string; email: string | null; telefono: string | null; cargo: string | null; rol: string | null; especialidad: string[] | null; created_at?: string | null }
 
 const ROLES = [["manicurista", "Ve y atiende solo sus citas"], ["recepcionista", "Agenda, clientes, caja y reportes"], ["admin", "Todo, incluidos precios y equipo"]];
 
@@ -20,13 +20,14 @@ export default function EquipoPage() {
   const [abierto, setAbierto] = useState<{ persona: Empleado | null } | null>(null);
   const lista = useMemo(() => datos?.data || [], [datos]);
   const colorFor = useMemo(() => buildWorkerColors([], lista), [lista]);
+  const equipo = lista.filter((p) => p.rol); // sin rol: ya no está, pero conserva su color en la agenda
   return <>
-    <Encabezado titulo="Equipo" sub={datos && `${plural(lista.length, "persona", "personas")}. El color de la uña es el que verás en la agenda`}><button type="button" className="btn btn-pri" onClick={() => setAbierto({ persona: null })}><UserPlus size={18} strokeWidth={1.6} />Agregar persona</button></Encabezado>
+    <Encabezado titulo="Equipo" sub={datos && `${plural(equipo.length, "persona", "personas")}. El color de la uña es el que verás en la agenda`}><button type="button" className="btn btn-pri" onClick={() => setAbierto({ persona: null })}><UserPlus size={18} strokeWidth={1.6} />Agregar persona</button></Encabezado>
     {cargando ? <Cargando /> : error && !datos ? <NoCargo titulo="No se pudo cargar el equipo" onRetry={recargar}>{error}</NoCargo> : (
-      <ul className="lista">{lista.map((p) => <li key={p.id} className="flex items-center gap-4 py-4 md:gap-5">
+      <ul className="lista">{equipo.map((p) => <li key={p.id} className="flex items-center gap-4 py-4 md:gap-5">
         <Una nombre={nombreCompleto(p)} color={colorFor(p.id)} ancho={44} />
-        <div className="min-w-0 flex-1"><p className="text-[17px] font-semibold [overflow-wrap:anywhere]">{nombreCompleto(p)}</p><p className="texto">{[p.cargo, p.especialidad?.join(", ")].filter(Boolean).join(": ") || "Sin cargo"}</p><p className="chico md:hidden">Acceso: {NOMBRE_ROL[p.rol] || p.rol}</p></div>
-        <div className="flex-1 max-md:hidden"><p className="chico">Acceso</p><p>{NOMBRE_ROL[p.rol] || p.rol}</p></div>
+        <div className="min-w-0 flex-1"><p className="text-[17px] font-semibold [overflow-wrap:anywhere]">{nombreCompleto(p)}</p><p className="texto">{[p.cargo, p.especialidad?.join(", ")].filter(Boolean).join(": ") || "Sin cargo"}</p><p className="chico md:hidden">Acceso: {NOMBRE_ROL[p.rol!] || p.rol}</p></div>
+        <div className="flex-1 max-md:hidden"><p className="chico">Acceso</p><p>{NOMBRE_ROL[p.rol!] || p.rol}</p></div>
         <button type="button" className="btn btn-sec" aria-label={`Editar a ${nombreCompleto(p)}`} onClick={() => setAbierto({ persona: p })}>Editar</button>
       </li>)}</ul>
     )}
@@ -65,6 +66,6 @@ function PersonaForm({ persona, propia, onClose, onSaved }: { persona: Empleado 
       </fieldset>
       <Campo etiqueta={persona ? "Contraseña nueva" : "Contraseña *"} ayuda={persona ? "Mínimo 8 caracteres. Déjala vacía para no cambiarla" : "Mínimo 8 caracteres"}><input type="password" autoComplete="new-password" minLength={8} required={!persona} {...campo("password")} /></Campo>
     </Panel>
-    {quitar && persona && <Dialogo titulo={`¿Quitar a ${persona.nombre} del equipo?`} volver="Mantener en el equipo" confirmar="Quitar del equipo" ocupado={ocupado} onClose={() => { setError(""); setQuitar(false); }} onConfirm={() => guardar(async () => { await pedir(`/api/empleados/${persona.id}`, "DELETE"); avisar(`${persona.nombre} ya no puede ingresar`); onSaved(); })}><p>Ya no podrá ingresar. Sus citas, también las anteriores, quedarán sin asignar.</p>{error && <Aviso tipo="mal" titulo="No se quitó">{error}</Aviso>}</Dialogo>}
+    {quitar && persona && <Dialogo titulo={`¿Quitar a ${persona.nombre} del equipo?`} volver="Mantener en el equipo" confirmar="Quitar del equipo" ocupado={ocupado} onClose={() => { setError(""); setQuitar(false); }} onConfirm={() => guardar(async () => { const { sinAsignar } = await pedir<{ sinAsignar: number }>(`/api/empleados/${persona.id}`, "DELETE"); avisar(`${persona.nombre} ya no puede ingresar${sinAsignar ? `. ${plural(sinAsignar, "cita quedó", "citas quedaron")} sin asignar` : ""}`); onSaved(); })}><p>Ya no podrá ingresar. Sus citas por atender quedarán sin asignar para que otra persona las tome. Las anteriores conservan su nombre.</p>{error && <Aviso tipo="mal" titulo="No se quitó">{error}</Aviso>}</Dialogo>}
   </>;
 }

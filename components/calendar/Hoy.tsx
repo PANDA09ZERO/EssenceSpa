@@ -35,7 +35,7 @@ export default function Hoy({ admin }: { admin: boolean }) {
   ] as { c: Appointment; titulo: string; boton: string; href?: string; vista?: "asignar" }[];
   const mostrar = resolver.slice(0, 6);
 
-  const personas = quienesAtienden(agenda.opciones, citas).map((p) => {
+  const personas = quienesAtienden(agenda.opciones, citas).filter((p) => p.rol).map((p) => {
     const suyas = pendientes.filter((c) => c.id_empleado === p.id);
     const actual = suyas.find((c) => ahora.includes(c));
     const proxima = suyas.find((c) => minutos(c.hora_inicio) > minuto);

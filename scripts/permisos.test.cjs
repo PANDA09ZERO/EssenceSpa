@@ -67,7 +67,7 @@ function setup(route, rol, extra = {}) {
     ...extra,
   };
   const db = fakeDb(tables);
-  const admin = { ...db, auth: { getUser: async () => ({ data: { user: { id: 'auth', email: 'x@demo.test' } }, error: null }) } };
+  const admin = { ...db, auth: { getUser: async () => ({ data: { user: { id: 'auth', email: 'x@demo.test' } }, error: null }), admin: { deleteUser: async () => ({ error: null }) } } };
   const handlers = load(path.join(root, 'app/api', route, 'route.ts'), {
     'next/server': { NextResponse }, '@/lib/supabase-admin': { createSupabaseAdminClient: () => admin },
   });
@@ -156,4 +156,27 @@ test('la vista previa del cobro calcula igual que cobrar_cita', () => {
   assert.equal(cobro({ adicionales: [50], descuento: 120 }).endsWith('true'), true); // no puede superar el precio de la cita
   assert.equal(aMonto('10,50'), 10.5);
   for (const malo of ['', '-5', '1e3', '10.555', 'abc']) assert.ok(Number.isNaN(aMonto(malo)), malo);
+});
+
+test('agregar servicios no puede cruzarse con la cita siguiente; acortar sí se permite', async () => {
+  const { call, tables } = setup('citas/[id]', 'recepcionista');
+  tables.citas[2].hora_inicio = '10:15'; // la siguiente cita de la misma persona
+  assert.equal((await call('PATCH', { servicios: ['s1', 's2'] }, 'mia')).status, 409);
+  assert.equal(tables.citas[0].hora_fin, '10:00');
+  assert.equal(tables.cita_detalles.filter(d => d.id_cita === 'mia').length, 1);
+  tables.citas[2].hora_inicio = '09:15'; // ya estaban cruzadas desde antes
+  assert.equal((await call('PATCH', { servicios: ['s2'] }, 'mia')).status, 200);
+  assert.equal((await call('PATCH', { notas: 'x' }, 'mia')).status, 200);
+});
+
+test('quitar a alguien libera lo que falta atender y conserva su nombre en lo anterior', async () => {
+  const cita = (id, estado) => ({ id, id_empleado: 'ella', fecha: '2026-12-26', estado });
+  const extra = { empleados: [{ id: 'yo', auth_user_id: 'auth', rol: 'admin', email: 'x@demo.test' }, { id: 'ella', auth_user_id: 'auth2', rol: 'manicurista', nombre: 'Paola', email: 'p@demo.test' }], citas: [cita('a', 'pendiente'), cita('b', 'confirmada'), cita('c', 'completada')] };
+  const { call, tables } = setup('empleados/[id]', 'admin', extra);
+  assert.equal((await call('DELETE', null, 'yo')).status, 409);
+  const quitada = await call('DELETE', null, 'ella');
+  assert.equal(quitada.body.sinAsignar, 2);
+  assert.equal(tables.citas.map(c => c.id_empleado).join(), ',,ella');
+  const { rol, email, auth_user_id, nombre } = tables.empleados[1];
+  assert.equal([rol, email, auth_user_id, nombre].join(), ',,,Paola');
 });

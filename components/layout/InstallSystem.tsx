@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw, Smartphone, X } from "lucide-react";
+import { Download, RefreshCw, Smartphone, X } from "lucide-react";
 import { Aviso } from "@/components/ui/piezas";
 
 interface InstallPrompt extends Event {
@@ -14,6 +14,7 @@ const MOBILE_USER_AGENT = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Op
 const INSTALLED_STORAGE_KEY = "essence-system-installed";
 const DISMISSED_STORAGE_KEY = "essence-install-dismissed-until";
 const DISMISS_DAYS = 14;
+const PEDIR_INSTALAR = "essence-instalar";
 
 function readDismissed() {
   try { return Number(window.localStorage.getItem(DISMISSED_STORAGE_KEY) || 0) > Date.now(); } catch { return false; }
@@ -45,6 +46,14 @@ function clearInstalledFlag() {
   try { window.localStorage.removeItem(INSTALLED_STORAGE_KEY); } catch { /* almacenamiento no disponible */ }
 }
 
+/** Botón fijo del menú: abre la instalación aunque el aviso se haya cerrado. No sale dentro de la app instalada. */
+export function BotonInstalar({ className, size }: { className: string; size: number }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => setVisible(!isStandalone()), []);
+  if (!visible) return null;
+  return <button type="button" className={className} onClick={() => window.dispatchEvent(new Event(PEDIR_INSTALAR))}><Download aria-hidden="true" size={size} strokeWidth={1.6} /><span className="flex-1 text-left">Instalar como app</span></button>;
+}
+
 export default function InstallSystem() {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [ready, setReady] = useState(false);
@@ -55,6 +64,8 @@ export default function InstallSystem() {
   const [busy, setBusy] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [pedida, setPedida] = useState(false);
+  const tarjeta = useRef<HTMLElement>(null);
   const versionRef = useRef(APP_VERSION);
 
   useEffect(() => {
@@ -163,34 +174,43 @@ export default function InstallSystem() {
     try {
       await prompt.prompt();
       const choice = await prompt.userChoice;
-      if (choice.outcome === "accepted") setInstalled(true);
+      if (choice.outcome === "accepted") { setInstalled(true); setPedida(false); }
     } catch { setInstructions(true); }
     finally { setPrompt(null); setBusy(false); }
   }
 
-  // Solo en teléfonos: nunca en escritorio.
-  if (!ready || !mobile) return null;
+  useEffect(() => {
+    const pedir = () => { setPedida(true); void install(); };
+    window.addEventListener(PEDIR_INSTALAR, pedir);
+    return () => window.removeEventListener(PEDIR_INSTALAR, pedir);
+  });
+  useEffect(() => { if (pedida) tarjeta.current?.scrollIntoView({ block: "center" }); }, [pedida]);
+
+  // El aviso sale solo en teléfonos; en escritorio, cuando se pide desde el menú.
+  if (!ready || (!mobile && !pedida)) return null;
 
   // Instalado y sin actualizaciones pendientes: no hay nada que avisar.
-  if (installed && !updateAvailable) return null;
+  if (installed && !updateAvailable && !pedida) return null;
 
-  if (installed) {
+  if (installed && !pedida) {
     return <section aria-label="Versión nueva" className="mb-5 flex flex-col gap-3">
       <Aviso titulo="Hay una versión nueva de Essence">Termina lo que estás haciendo y actualiza.</Aviso>
       <button type="button" onClick={() => window.location.reload()} className="btn btn-sec self-start"><RefreshCw size={18} strokeWidth={1.6} />Actualizar</button>
     </section>;
   }
 
-  if (dismissed) return null;
+  if (dismissed && !pedida) return null;
 
-  const pasos = ios
+  const pasos = !mobile
+    ? ["Abre este panel en Chrome o Edge", "En la barra de direcciones, toca el ícono de instalar. Si no aparece, busca «Instalar» en el menú del navegador", "Abre Essence desde el ícono nuevo"]
+    : ios
     ? ["Abre este panel en Safari", "Toca Compartir y elige «Agregar a inicio»", "Abre Essence desde el ícono nuevo"]
     : ["Abre este panel en Chrome", "En el menú, toca «Instalar aplicación» o «Agregar a pantalla de inicio»", "Abre Essence desde el ícono nuevo"];
-  return <section aria-label="Instalar en el celular" className="tarjeta mb-5 flex flex-col gap-3 p-4">
+  return <section ref={tarjeta} aria-label="Instalar como app" className="tarjeta mb-5 flex flex-col gap-3 p-4">
     <div className="flex items-start gap-3">
       <Smartphone aria-hidden="true" size={22} strokeWidth={1.6} className="mt-0.5 flex-none" />
-      <div className="min-w-0 flex-1"><p className="font-semibold">Pon Essence en tu pantalla de inicio</p><p className="chico mt-0.5">Se abre como una aplicación y te avisa cuando hay una versión nueva.</p></div>
-      <button type="button" aria-label="Ahora no" className="btn-icono -mr-2 -mt-2" onClick={() => { saveDismissed(); setDismissed(true); }}><X size={20} strokeWidth={1.6} /></button>
+      <div className="min-w-0 flex-1"><p className="font-semibold">{mobile ? "Pon Essence en tu pantalla de inicio" : "Instala Essence en esta computadora"}</p><p className="chico mt-0.5">Se abre como una aplicación, desde su propio ícono.</p></div>
+      <button type="button" aria-label="Ahora no" className="btn-icono -mr-2 -mt-2" onClick={() => { saveDismissed(); setDismissed(true); setPedida(false); }}><X size={20} strokeWidth={1.6} /></button>
     </div>
     {instructions
       ? <ol className="m-0 list-decimal space-y-1.5 pl-5 text-[15px]">{pasos.map((paso) => <li key={paso}>{paso}</li>)}</ol>
