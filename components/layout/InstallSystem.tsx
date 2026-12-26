@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, RefreshCw, Smartphone, X } from "lucide-react";
+import { RefreshCw, Smartphone, X } from "lucide-react";
+import { Aviso } from "@/components/ui/piezas";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -114,7 +115,7 @@ export default function InstallSystem() {
       ["apple-mobile-web-app-capable", "yes"],
       ["apple-mobile-web-app-title", "Essence Gestión"],
       ["apple-mobile-web-app-status-bar-style", "default"],
-      ["theme-color", "#1A1A1A"],
+      ["theme-color", "#F4F4EE"],
     ].map(([name, content]) => { const meta = document.createElement("meta"); meta.name = name; meta.content = content; return meta; });
     document.head.append(manifest, icon, ...tags);
     return () => {
@@ -174,15 +175,25 @@ export default function InstallSystem() {
   if (installed && !updateAvailable) return null;
 
   if (installed) {
-    return <section aria-label="Actualización del sistema" className="mb-7 rounded-2xl border border-stone-200 bg-white p-4 sm:px-5">
-      <div className="flex flex-wrap items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEE9E0]"><RefreshCw size={20} strokeWidth={1.5} /></span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">Actualización disponible</p><p className="mt-1 text-xs leading-5 text-stone-600">Hay una versión nueva del panel. Actualiza para seguir usando Essence Gestión.</p></div><button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 px-4 py-2 text-xs font-semibold hover:bg-stone-50"><RefreshCw size={16} /> Actualizar</button></div>
+    return <section aria-label="Versión nueva" className="mb-5 flex flex-col gap-3">
+      <Aviso titulo="Hay una versión nueva de Essence">Termina lo que estás haciendo y actualiza.</Aviso>
+      <button type="button" onClick={() => window.location.reload()} className="btn btn-sec self-start"><RefreshCw size={18} strokeWidth={1.6} />Actualizar</button>
     </section>;
   }
 
   if (dismissed) return null;
 
-  return <section aria-label="Instalación del sistema" className="mb-7 rounded-2xl border border-stone-200 bg-white p-4 sm:px-5">
-    <div className="flex flex-wrap items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEE9E0]"><Smartphone size={20} strokeWidth={1.5} /></span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">Essence siempre a mano</p><p className="mt-1 text-xs leading-5 text-stone-600">Instala el panel en tu teléfono. El acceso requiere tu sesión.</p></div><button type="button" disabled={busy} onClick={() => void install()} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 px-4 py-2 text-xs font-semibold hover:bg-stone-50 disabled:opacity-50"><Download size={16} />{busy ? "Abriendo…" : "Instalar sistema"}</button><button type="button" onClick={() => { saveDismissed(); setDismissed(true); }} className="inline-flex min-h-11 items-center px-3 text-xs font-medium text-stone-600 hover:text-stone-950">Ahora no</button></div>
-    {instructions && <div id="system-install-help" className="mt-4 rounded-xl bg-[#F5F3EE] p-4"><div className="flex items-start justify-between gap-3"><h2 className="text-sm font-semibold">{ios ? "Instalar en iPhone o iPad" : "Añadir el sistema a tu dispositivo"}</h2><button type="button" aria-label="Cerrar instrucciones" onClick={() => setInstructions(false)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-stone-200"><X size={17} /></button></div><ol className="mt-2 list-decimal space-y-2 pl-5 text-xs leading-6 text-stone-600">{ios ? <><li>Abre este panel en Safari.</li><li>Toca Compartir y luego Añadir a pantalla de inicio.</li><li>Activa Abrir como app web si aparece y toca Añadir.</li></> : <><li>Abre este panel en Chrome o Edge.</li><li>En el menú del navegador, busca Instalar aplicación o Añadir a pantalla de inicio.</li><li>Confirma el nombre Essence Gestión y la instalación.</li></>}</ol><p className="mt-3 text-xs leading-5 text-stone-600">Si el navegador no ofrece la opción, abre el enlace en Chrome o Safari actualizado. El sistema necesita conexión a internet; al expirar tu sesión tendrás que iniciar sesión nuevamente.</p></div>}
+  const pasos = ios
+    ? ["Abre este panel en Safari", "Toca Compartir y elige «Agregar a inicio»", "Abre Essence desde el ícono nuevo"]
+    : ["Abre este panel en Chrome", "En el menú, toca «Instalar aplicación» o «Agregar a pantalla de inicio»", "Abre Essence desde el ícono nuevo"];
+  return <section aria-label="Instalar en el celular" className="tarjeta mb-5 flex flex-col gap-3 p-4">
+    <div className="flex items-start gap-3">
+      <Smartphone aria-hidden="true" size={22} strokeWidth={1.6} className="mt-0.5 flex-none" />
+      <div className="min-w-0 flex-1"><p className="font-semibold">Pon Essence en tu pantalla de inicio</p><p className="chico mt-0.5">Se abre como una aplicación y te avisa cuando hay una versión nueva.</p></div>
+      <button type="button" aria-label="Ahora no" className="btn-icono -mr-2 -mt-2" onClick={() => { saveDismissed(); setDismissed(true); }}><X size={20} strokeWidth={1.6} /></button>
+    </div>
+    {instructions
+      ? <ol className="m-0 list-decimal space-y-1.5 pl-5 text-[15px]">{pasos.map((paso) => <li key={paso}>{paso}</li>)}</ol>
+      : <button type="button" disabled={busy} onClick={() => void install()} className="btn btn-sec">{busy ? "Abriendo…" : "Instalar"}</button>}
   </section>;
 }

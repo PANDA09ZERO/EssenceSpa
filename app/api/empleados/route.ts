@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeAdminEmployeeRequest, escapeLikePattern, requireEmployeeRequest } from "@/lib/employee-api-auth";
+import { authorizeAdminEmployeeRequest, escapeLikePattern } from "@/lib/employee-api-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 const ROLES_PERMITIDOS = new Set(["admin", "manicurista", "recepcionista"]);
@@ -13,8 +13,8 @@ function specialtiesFrom(value: unknown): string[] | null {
 }
 
 export async function GET(request: NextRequest) {
-  const session = await requireEmployeeRequest(request);
-  if ("error" in session) return session.error;
+  const denied = await authorizeAdminEmployeeRequest(request);
+  if (denied) return denied;
 
   const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase.from("empleados").select("id, nombre, apellido, email, telefono, cargo, rol, especialidad, disponibilidad, created_at, updated_at").order("nombre");

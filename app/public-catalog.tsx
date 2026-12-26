@@ -1,459 +1,191 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Check, Clock3, Facebook, Instagram, MapPin, Menu, MessageCircle, Plus, Search, ShoppingBag, Tag, X } from "lucide-react";
+import { Clock3, MapPin, Menu, MessageCircle, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import Logo from "@/components/layout/Logo";
+import Burbuja from "@/components/publico/Burbuja";
+import Pie from "@/components/publico/Pie";
+import { Campo, Mensaje } from "@/components/ui/piezas";
+import { Panel } from "@/components/ui/ventanas";
+import { MAPS_URL, WHATSAPP_URL } from "@/lib/contacto";
+import { cn, formatServiceName as nombre, normalizar, soles } from "@/lib/utils";
+import cabina from "@/public/local/cabina.jpg";
+import entrada from "@/public/local/entrada.jpg";
+import sala from "@/public/local/sala.jpg";
 import type { PublicPromotion, PublicService } from "./page";
-import { formatServiceName as displayName } from "@/lib/utils";
-import coverImage from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.45 PM.jpeg";
-import detailImageOne from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.46 PM (1).jpeg";
-import detailImageTwo from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.46 PM.jpeg";
-import detailImageThree from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.47 PM.jpeg";
-import detailImageFour from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.48 PM.jpeg";
-import detailImageFive from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.49 PM.jpeg";
-import detailImageSix from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.53 PM.jpeg";
-import detailImageSeven from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.55 PM (1).jpeg";
-import detailImageEight from "../imagenes/WhatsApp Image 2026-09-26 at 10.11.55 PM.jpeg";
 
-const galleryImages = [
-  detailImageOne,
-  detailImageTwo,
-  detailImageThree,
-  detailImageFour,
-  detailImageFive,
-  detailImageSix,
-  detailImageSeven,
-  detailImageEight,
-];
+const externo = { target: "_blank", rel: "noreferrer" };
+const LUZ = "M0 640 C120 640 150 560 260 566 C380 572 400 668 520 650 C610 638 600 300 720 272";
 
-interface Props {
-  services: PublicService[];
-  promotions: PublicPromotion[];
-  dataUnavailable: boolean;
+/** S/ 55, o S/ 55.50 cuando tiene céntimos. */
+const precio = (monto: number) => (Number.isInteger(Number(monto)) ? `S/\u00a0${Number(monto).toLocaleString("en-US")}` : soles(monto));
+const fechaLarga = (fecha: string) => new Date(`${fecha.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-PE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const unir = (partes: string[]) => new Intl.ListFormat("es", { type: "conjunction" }).format(partes);
+function duracion(minutos: number) {
+  const h = Math.floor(minutos / 60), m = minutos % 60;
+  return [h && `${h} ${h === 1 ? "hora" : "horas"}`, m && `${m} min`].filter(Boolean).join(" ");
 }
 
-function formatPrice(price: number) {
-  const amount = Number(price);
-  return `S/ ${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
-}
-
-const WHATSAPP_URL = "https://wa.me/51917650720";
-const MAPS_URL = "https://maps.app.goo.gl/2uKCedfdADDGvCMc7";
-
-function ServicePlaceholder({ size = 34 }: { size?: number }) {
+function Foto({ servicio, className }: { servicio: PublicService; className?: string }) {
   return (
-    <span aria-hidden="true" className="flex h-full w-full items-center justify-center bg-[#EDEAE3]">
-      <span className="font-display italic text-brand-gold" style={{ fontSize: size }}>Essence</span>
+    <span className={cn("relative block overflow-hidden bg-oliva-suave", className)}>
+      {servicio.imagen
+        ? <Image src={servicio.imagen} alt="" fill sizes="(max-width: 768px) 520px, 25vw" unoptimized className="object-cover" />
+        // eslint-disable-next-line @next/next/no-img-element
+        : <span className="flex h-full items-center justify-center"><img src="/marca/e-oliva.png" alt="" className="h-11 opacity-45" /></span>}
     </span>
   );
 }
 
-function formatDate(date: string | null) {
-  if (!date) return null;
-  const [year, month, day] = date.slice(0, 10).split("-");
-  return `${day}/${month}/${year}`;
-}
+export default function PublicCatalog({ services, promotions, dataUnavailable }: { services: PublicService[]; promotions: PublicPromotion[]; dataUnavailable: boolean }) {
+  const [menu, setMenu] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
+  const [tipo, setTipo] = useState("Todos");
+  const [elegidos, setElegidos] = useState<string[]>([]);
+  const [promoId, setPromoId] = useState<string | null>(null);
+  const [detalle, setDetalle] = useState<PublicService | null>(null);
+  const [verSeleccion, setVerSeleccion] = useState(false);
+  const [dia, setDia] = useState("");
 
-function ServiceDetailModal({ service, isSelected, onToggle, onClose }: {
-  service: PublicService;
-  isSelected: boolean;
-  onToggle: () => void;
-  onClose: () => void;
-}) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const tipos = useMemo(() => ["Todos", ...new Set(services.map((s) => s.categoria?.trim()).filter((c): c is string => Boolean(c)))], [services]);
+  const lista = useMemo(() => services.filter((s) => (tipo === "Todos" || s.categoria?.trim() === tipo) && normalizar(`${s.nombre} ${s.descripcion || ""}`).includes(normalizar(busqueda))), [services, tipo, busqueda]);
+  const seleccion = services.filter((s) => elegidos.includes(s.id));
+  const promo = promotions.find((p) => p.id === promoId) || null;
+  const descuento = promo ? Math.min(100, Math.max(0, Number(promo.descuento))) : 0;
+  const subtotal = seleccion.reduce((suma, s) => suma + Number(s.precio), 0);
+  const total = subtotal * (1 - descuento / 100);
+  const minutos = seleccion.reduce((suma, s) => suma + Number(s.duracion || 0), 0);
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    closeRef.current?.focus();
-    document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = overflow;
-      previouslyFocused?.focus();
-    };
-  }, []);
+  const alternar = (id: string) => setElegidos((actual) => (actual.includes(id) ? actual.filter((x) => x !== id) : [...actual, id]));
+  const quitar = (id: string) => { alternar(id); if (seleccion.length === 1) setVerSeleccion(false); };
+  const limpiar = () => { setBusqueda(""); setTipo("Todos"); };
 
-  const consultUrl = `${WHATSAPP_URL}?text=${encodeURIComponent(`Hola, Essence Spa. Quisiera consultar por el servicio ${displayName(service.nombre)}.`)}`;
+  const mensaje = [
+    `Hola, Essence Spa. Quisiera una cita para ${unir(seleccion.map((s) => `${nombre(s.nombre).toLocaleLowerCase("es")} (${precio(s.precio)})`))}.`,
+    promo ? `Me interesa la promoción «${nombre(promo.nombre)}» (${Number(promo.descuento)}% de descuento).` : "",
+    dia.trim() ? `Prefiero: ${dia.trim()}.` : "",
+    "¿Qué horas tienen libres?",
+  ].filter(Boolean).join(" ").replace(/\u00a0/g, " ");
+  const chat = (texto: string) => `${WHATSAPP_URL}?text=${encodeURIComponent(texto)}`;
 
-  return (
-    <div
-      className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm sm:p-6"
-      role="presentation"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="service-detail-title"
-        className="relative flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white text-brand-text shadow-2xl sm:max-h-[88vh]"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar detalle del servicio"
-          className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-brand-text shadow-md transition-colors hover:bg-white"
-        >
-          <X size={20} />
-        </button>
-
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
-          <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden bg-brand-green/10 sm:aspect-[2/1]">
-            {service.imagen ? (
-              <Image
-                src={service.imagen}
-                alt={`Imagen de ${service.nombre}`}
-                fill
-                sizes="(max-width: 768px) 100vw, 768px"
-                unoptimized
-                className="object-cover"
-              />
-            ) : (
-              <ServicePlaceholder size={48} />
-            )}
-            {service.categoria && (
-              <span className="absolute left-5 top-5 rounded-full bg-white/95 px-3 py-1 text-xs font-medium text-brand-green">{service.categoria}</span>
-            )}
-          </div>
-
-          <div className="p-5 sm:p-8">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h2 id="service-detail-title" className="font-display text-3xl font-medium leading-tight sm:text-4xl">{displayName(service.nombre)}</h2>
-              <p className="shrink-0 font-display text-2xl font-semibold text-brand-terracotta">{formatPrice(service.precio)}</p>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-brand-text-light">
-              {service.duracion ? <span className="flex items-center gap-2"><Clock3 size={16} />{service.duracion} min</span> : null}
-              <span className="flex items-center gap-2"><Tag size={16} />{service.categoria || "Servicio"}</span>
-            </div>
-
-            <div className="mt-6 border-t border-brand-cream-dark pt-5">
-              <h3 className="text-sm font-semibold text-brand-text">Qué incluye</h3>
-              <p className="mt-3 whitespace-pre-line text-sm leading-7 text-brand-text">
-                {service.descripcion?.trim() || "Escríbenos por WhatsApp y te contamos todos los detalles de este servicio."}
-              </p>
-            </div>
-
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-pressed={isSelected}
-                className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full border px-5 py-3 text-sm font-semibold transition-colors ${isSelected ? "border-brand-green bg-[#EFEDE6] text-brand-text" : "border-brand-green text-brand-green hover:bg-brand-green hover:text-white"}`}
-              >
-                {isSelected ? <X size={17} /> : <Plus size={17} />}
-                {isSelected ? "Quitar de mi selección" : "Elegir servicio"}
-              </button>
-              <a
-                href={consultUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand-green px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-green-dark"
-              >
-                <MessageCircle size={18} /> Consultar por WhatsApp
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function PublicCatalog({ services, promotions, dataUnavailable }: Props) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showFullGallery, setShowFullGallery] = useState(false);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("Todos");
-  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
-  const [selectedPromotionId, setSelectedPromotionId] = useState<string | null>(null);
-  const [detailService, setDetailService] = useState<PublicService | null>(null);
-  const [isOrderPanelOpen, setIsOrderPanelOpen] = useState(false);
-  const categories = useMemo(() => ["Todos", ...Array.from(new Set(services.map((service) => service.categoria).filter((item): item is string => Boolean(item))))], [services]);
-  const filteredServices = useMemo(() => services.filter((service) => {
-    const matchesCategory = category === "Todos" || service.categoria === category;
-    const matchesSearch = `${service.nombre} ${service.descripcion || ""}`.toLowerCase().includes(search.trim().toLowerCase());
-    return matchesCategory && matchesSearch;
-  }), [services, category, search]);
-  const selectedServices = services.filter((service) => selectedServiceIds.includes(service.id));
-  const subtotal = selectedServices.reduce((total, service) => total + Number(service.precio), 0);
-  const selectedPromotion = promotions.find((promotion) => promotion.id === selectedPromotionId) || null;
-  const discount = selectedPromotion ? Math.min(100, Math.max(0, Number(selectedPromotion.descuento))) : 0;
-  const total = subtotal * (1 - discount / 100);
-  const whatsappMessage = [
-    "Hola, Essence Spa. Quisiera reservar:",
-    ...selectedServices.map((service) => `- ${displayName(service.nombre)}: ${formatPrice(Number(service.precio))}`),
-    selectedPromotion ? `Promoción elegida: ${displayName(selectedPromotion.nombre)} (${discount}% de descuento).` : "",
-    selectedServices.length ? `Subtotal: ${formatPrice(subtotal)}${selectedPromotion ? `\nTotal estimado con promoción: ${formatPrice(total)}` : ""}` : "",
-    "¿Me ayudan a coordinar?",
-  ].filter(Boolean).join("\n");
-  const whatsappUrl = `${WHATSAPP_URL}?text=${encodeURIComponent(whatsappMessage)}`;
-
-  function toggleService(serviceId: string) {
-    setSelectedServiceIds((current) => current.includes(serviceId)
-      ? current.filter((id) => id !== serviceId)
-      : [...current, serviceId]);
-  }
-
-  const showPromotions = promotions.length > 0 || dataUnavailable;
-  const categoryCounts = useMemo(() => services.reduce<Record<string, number>>((counts, service) => {
-    if (service.categoria) counts[service.categoria] = (counts[service.categoria] || 0) + 1;
-    return counts;
-  }, {}), [services]);
-  const navLinks = [
-    { href: "#servicios", label: "Servicios", external: false },
-    ...(showPromotions ? [{ href: "#promociones", label: "Promociones", external: false }] : []),
-    { href: MAPS_URL, label: "Cómo llegar", external: true },
-  ];
-  const externalProps = { target: "_blank", rel: "noreferrer" };
+  const enlaces = [["#servicios", "Servicios"], ...(promotions.length ? [["#promociones", "Promociones"]] : []), ["#lugar", "Cómo llegar"]];
 
   return (
-    <main className="public-catalog min-h-screen bg-brand-cream text-brand-text">
-      <section className="relative isolate flex min-h-[540px] items-end overflow-hidden bg-brand-green-dark text-white sm:min-h-[600px]">
-        <Image src={coverImage} alt="Sala de atención de Essence Spa" fill priority sizes="100vw" className="-z-20 object-cover object-center" />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/30 sm:bg-gradient-to-r sm:from-black/80 sm:via-black/50 sm:to-black/10" />
-        <header className="absolute inset-x-0 top-0 z-10 border-b border-white/15">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-            <a href="#inicio" className="flex min-h-11 items-center" aria-label="Essence Spa, inicio">
-              <span className="font-display text-xl tracking-wide">Essence Spa</span>
-            </a>
-            <nav aria-label="Navegación principal" className="hidden items-center gap-7 text-sm text-white/85 md:flex">
-              {navLinks.map((link) => <a key={link.href} className="transition-colors hover:text-white" href={link.href} {...(link.external ? externalProps : {})}>{link.label}</a>)}
-              <a className="transition-colors hover:text-white" href="https://www.facebook.com/profile.php?id=61583364283486" {...externalProps} aria-label="Facebook de Essence Spa"><Facebook size={18} /></a>
-              <a className="transition-colors hover:text-white" href="https://www.instagram.com/essence.spa_pcl" {...externalProps} aria-label="Instagram de Essence Spa"><Instagram size={18} /></a>
-              <a className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/50 px-5 transition-colors hover:bg-white hover:text-brand-text" href={WHATSAPP_URL} {...externalProps}><MessageCircle size={17} /> Consultar</a>
-            </nav>
-            <button type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="catalog-mobile-nav" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="flex h-11 w-11 items-center justify-center rounded-full border border-white/40 md:hidden">{mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}</button>
-          </div>
-          {mobileMenuOpen && <nav id="catalog-mobile-nav" aria-label="Navegación móvil" className="header-mobile-menu flex flex-col border-t border-white/15 bg-brand-green px-5 pb-4 pt-2 md:hidden">
-            {navLinks.map((link) => <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)} className="flex min-h-12 items-center border-b border-white/10 text-base" {...(link.external ? externalProps : {})}>{link.label}</a>)}
-            <div className="mt-3 flex items-center gap-2 text-white/85">
-              <a href="https://www.instagram.com/essence.spa_pcl" {...externalProps} aria-label="Instagram de Essence Spa" className="flex h-11 w-11 items-center justify-center"><Instagram size={20} /></a>
-              <a href="https://www.facebook.com/profile.php?id=61583364283486" {...externalProps} aria-label="Facebook de Essence Spa" className="flex h-11 w-11 items-center justify-center"><Facebook size={20} /></a>
-            </div>
-          </nav>}
+    <div id="inicio" className="bg-papel">
+      <section className="relative overflow-hidden bg-pared md:min-h-[min(760px,100dvh)]">
+        <div className="absolute inset-y-0 right-0 hidden w-1/2 md:block"><Image src={sala} alt="Sillones crema de Essence Spa bajo la línea de luz de la pared" fill priority placeholder="blur" sizes="(max-width: 768px) 1px, 50vw" className="object-cover object-[0_58%]" /></div>
+        <svg aria-hidden="true" viewBox="0 0 720 720" preserveAspectRatio="none" fill="none" className="absolute left-0 top-0 hidden h-full w-[51%] md:block">
+          <path d={LUZ} stroke="#FFE9A8" strokeWidth="16" opacity=".55" vectorEffect="non-scaling-stroke" /><path d={LUZ} stroke="#FFF6DC" strokeWidth="5" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <header className="relative z-10 flex items-center justify-between gap-4 px-5 py-3.5 md:px-12 md:py-6">
+          <a href="#inicio" className="flex min-h-11 items-center"><Logo className="w-[148px] md:w-[196px]" /></a>
+          <button type="button" className="btn-icono hover:bg-transparent md:hidden" aria-label={menu ? "Cerrar menú" : "Abrir menú"} aria-expanded={menu} aria-controls="menu-movil" onClick={() => setMenu(!menu)}>{menu ? <X size={22} strokeWidth={1.6} /> : <Menu size={22} strokeWidth={1.6} />}</button>
+          <nav aria-label="Principal" className="hidden items-center gap-7 rounded-[14px] bg-papel/90 py-2 pl-6 pr-2 text-[15px] md:flex">
+            {enlaces.map(([href, texto]) => <a key={href} href={href} className="flex min-h-11 items-center no-underline underline-offset-4 hover:underline">{texto}</a>)}
+            <a href={WHATSAPP_URL} {...externo} className="btn border-tinta"><MessageCircle aria-hidden="true" size={18} strokeWidth={1.6} />Escribir por WhatsApp</a>
+          </nav>
         </header>
-
-        <div id="inicio" className="mx-auto w-full max-w-7xl px-5 pb-14 pt-36 sm:px-8 sm:pb-24">
-          <p className="mb-5 flex items-center gap-3 text-sm text-white/85"><span aria-hidden="true" className="h-px w-8 bg-brand-gold" />Uñas, cejas y pestañas</p>
-          <h1 className="max-w-3xl font-display text-[3.25rem] font-normal leading-[1.02] sm:text-7xl lg:text-8xl">Un momento<br /><em className="font-normal">para ti.</em></h1>
-          <p className="mt-6 max-w-md text-base leading-7 text-white/85 sm:text-lg">
-            Elige tus servicios, mira precios y duración, y coordina tu cita por WhatsApp.
-          </p>
-          <div className="mt-9 flex flex-col gap-3 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center">
-            <a href="#servicios" className="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-brand-cream px-7 text-sm font-semibold text-brand-text transition-colors hover:bg-white">
-              Ver servicios <ArrowDown size={17} />
-            </a>
-            <a href={WHATSAPP_URL} {...externalProps} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/50 px-6 text-sm font-medium text-white transition-colors hover:bg-white/10">
-              <MessageCircle size={18} /> Consultar por WhatsApp
-            </a>
-          </div>
-          <a href={MAPS_URL} {...externalProps} className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm text-white/80 underline decoration-white/40 underline-offset-4 transition-colors hover:text-white">
-            <MapPin size={16} /> Cómo llegar
-          </a>
+        {menu && <nav id="menu-movil" aria-label="Menú" className="relative z-10 flex flex-col px-5 pb-3 text-[17px] md:hidden">{enlaces.map(([href, texto]) => <a key={href} href={href} onClick={() => setMenu(false)} className="flex min-h-12 items-center border-t border-[#A9A290] no-underline">{texto}</a>)}</nav>}
+        <div className="relative z-10 flex flex-col items-start gap-4 px-5 pb-7 pt-4 md:w-1/2 md:gap-[22px] md:px-12 md:pb-[210px] md:pt-10">
+          <h1 className="text-[44px] leading-[1.04] [text-wrap:balance] md:text-[clamp(44px,4.9vw,70px)] md:leading-none">Uñas, cejas y pestañas, con tiempo para ti</h1>
+          <p className="max-w-[460px] text-[17px] leading-normal md:text-[19px]">Elige tus servicios, mira cuánto cuestan y coordina tu hora por WhatsApp.</p>
+          <a href="#servicios" className="btn btn-pri btn-alto w-full px-[26px] md:w-auto">Ver servicios y precios</a>
         </div>
+        <div className="relative h-[330px] md:hidden"><Image src={sala} alt="Sillones crema de Essence Spa bajo la línea de luz de la pared" fill priority placeholder="blur" sizes="(max-width: 768px) 100vw, 1px" className="object-cover object-[50%_62%]" /></div>
       </section>
 
-      <section id="servicios" className="scroll-mt-8 mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-20">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h2 className="font-display text-4xl font-normal sm:text-5xl">Servicios</h2>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-brand-text-light">Toca un servicio para ver qué incluye. Elige los que quieras y envíanos tu selección.</p>
+      <main>
+        <section id="servicios" className="mx-auto max-w-[1280px] scroll-mt-4 px-5 py-11 md:px-12 md:py-20">
+          <div className="flex flex-wrap items-center justify-between gap-5">
+            <h2 className="text-[34px] leading-[1.05] md:text-5xl">Servicios y precios</h2>
+            {services.length > 0 && <Campo etiqueta="Buscar servicio" oculta className="w-full md:w-80"><input type="search" placeholder="Buscar servicio" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} /></Campo>}
           </div>
-          <label className="flex min-h-12 w-full items-center gap-3 rounded-full border border-brand-green/20 bg-white px-5 focus-within:border-brand-green lg:max-w-xs">
-            <Search size={18} className="shrink-0 text-brand-green-light" />
-            <input type="search" aria-label="Buscar servicio" placeholder="Buscar servicio" value={search} onChange={(event) => setSearch(event.target.value)} className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-brand-text-light" />
-          </label>
-        </div>
-
-        <div className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 pb-2 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrar servicios por categoría">
-          {categories.map((item) => (
-            <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm transition-colors ${category === item ? "border-brand-green bg-brand-green text-white" : "border-brand-green/20 bg-white text-brand-text hover:border-brand-green"}`}>
-              {item}
-              <span className={`text-xs ${category === item ? "text-white/70" : "text-brand-text-light"}`}>{item === "Todos" ? services.length : categoryCounts[item]}</span>
-            </button>
-          ))}
-        </div>
-
-        {dataUnavailable && <p role="status" className="mt-6 border-l-2 border-brand-terracotta pl-3 text-sm text-brand-text-light">Algunos datos no están disponibles por el momento.</p>}
-        {filteredServices.length ? (
-          <div className="mt-6 grid gap-3 sm:mt-8 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredServices.map((service, index) => {
-              const isSelected = selectedServiceIds.includes(service.id);
-              const name = displayName(service.nombre);
-              return (
-                <article key={service.id} className={`catalog-reveal flex gap-4 rounded-2xl border bg-white p-3 transition-[box-shadow,border-color] hover:shadow-bento sm:flex-col sm:gap-0 sm:overflow-hidden sm:p-0 ${isSelected ? "border-brand-green" : "border-brand-cream-dark"}`} style={{ animationDelay: `${Math.min(index, 6) * 55}ms` }}>
-                  <button type="button" onClick={() => setDetailService(service)} aria-label={`Ver detalle de ${name}`} className="group/image relative aspect-square w-24 shrink-0 self-start overflow-hidden rounded-xl bg-[#EDEAE3] sm:aspect-[4/3] sm:w-full sm:rounded-none">
-                    {service.imagen ? <Image src={service.imagen} alt="" fill sizes="(max-width: 640px) 96px, (max-width: 1024px) 50vw, 25vw" unoptimized className="object-cover transition-transform duration-500 group-hover/image:scale-[1.03]" /> : <ServicePlaceholder size={22} />}
-                    {service.categoria && <span className="absolute left-3 top-3 hidden rounded-full bg-white/95 px-3 py-1 text-xs font-medium text-brand-green sm:block">{service.categoria}</span>}
-                  </button>
-                  <div className="flex min-w-0 flex-1 flex-col sm:p-5">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="font-display text-lg leading-snug sm:text-xl">
-                        <button type="button" onClick={() => setDetailService(service)} className="text-left decoration-brand-gold underline-offset-4 hover:underline">{name}</button>
-                      </h3>
-                      <span className="shrink-0 font-display text-lg text-brand-terracotta">{formatPrice(service.precio)}</span>
+          {tipos.length > 2 && <div role="group" aria-label="Tipo de servicio" className="-mx-5 mb-3 mt-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] md:mx-0 md:mb-8 md:flex-wrap md:px-1">
+            {tipos.map((t) => <button key={t} type="button" aria-pressed={tipo === t} onClick={() => setTipo(t)} className="elegible min-h-11 flex-none whitespace-nowrap px-4 aria-pressed:border-tinta aria-pressed:bg-tinta">{t}</button>)}
+          </div>}
+          {lista.length > 0 ? (
+            <div className="grid md:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] md:gap-x-6 md:gap-y-10">
+              {lista.map((s) => {
+                const elegido = elegidos.includes(s.id);
+                return (
+                  <article key={s.id} className="flex min-w-0 gap-3.5 border-t border-borde py-3.5 md:flex-col md:border-0 md:p-0">
+                    <button type="button" onClick={() => setDetalle(s)} aria-label={`Ver qué incluye ${nombre(s.nombre)}`} className="flex-none rounded-xl md:rounded-[14px]"><Foto servicio={s} className="h-28 w-24 rounded-xl md:h-[220px] md:w-full md:rounded-[14px]" /></button>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex items-baseline justify-between gap-3"><h3 className="min-w-0 text-base font-semibold leading-snug [overflow-wrap:anywhere] md:text-lg">{nombre(s.nombre)}</h3><span className="whitespace-nowrap text-[17px] font-semibold tabular-nums">{precio(s.precio)}</span></div>
+                      {s.descripcion && <p className="line-clamp-2 text-sm leading-normal text-tinta-suave">{s.descripcion}</p>}
+                      <div className="mt-auto flex items-center justify-between gap-2">
+                        <span className="chico flex items-center gap-1.5">{s.duracion ? <><Clock3 aria-hidden="true" size={15} strokeWidth={1.6} />{duracion(s.duracion)}</> : null}</span>
+                        <button type="button" aria-pressed={elegido} aria-label={`${elegido ? "Quitar" : "Elegir"} ${nombre(s.nombre)}`} onClick={() => alternar(s.id)} className="elegible min-h-11 px-4 aria-pressed:border-vino aria-pressed:bg-vino">{elegido ? "Quitar" : "Elegir"}</button>
+                      </div>
                     </div>
-                    {service.descripcion && <p className="mt-1 line-clamp-2 text-sm leading-5 text-brand-text-light">{service.descripcion}</p>}
-                    <div className="mt-auto flex items-center justify-between gap-3 pt-3 sm:pt-5">
-                      {service.duracion ? <p className="flex items-center gap-1.5 text-xs text-brand-text-light"><Clock3 size={14} />{service.duracion} min</p> : <span />}
-                      <button type="button" aria-pressed={isSelected} aria-label={isSelected ? `Quitar ${name} de tu selección` : `Elegir ${name}`} onClick={() => toggleService(service.id)} className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${isSelected ? "border-brand-green bg-brand-green text-white" : "border-brand-green/25 text-brand-green hover:border-brand-green"}`}>
-                        {isSelected ? <Check size={15} /> : <Plus size={15} />}
-                        {isSelected ? "Elegido" : "Elegir"}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div role="status" className="mt-8 rounded-2xl border border-brand-cream-dark bg-white p-8 text-center">
-            <Search size={24} className="mx-auto mb-3" />
-            <p className="text-sm text-brand-text-light">{services.length ? "No encontramos servicios con esos criterios." : dataUnavailable ? "El catálogo está temporalmente sin conexión. Te ayudamos a elegir por WhatsApp." : "Los servicios se publicarán aquí próximamente."}</p>
-            {dataUnavailable && <a href={WHATSAPP_URL} {...externalProps} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-green px-5 py-3 text-sm text-white"><MessageCircle size={18} /> Consultar servicios</a>}
-            {services.length > 0 && <button type="button" onClick={() => { setSearch(""); setCategory("Todos"); }} className="mt-4 min-h-11 rounded-full bg-brand-green px-5 py-2 text-sm text-white">Limpiar filtros</button>}
-          </div>
-        )}
-      </section>
-
-      {showPromotions && <section id="promociones" className="scroll-mt-8 border-y border-brand-cream-dark bg-[#EFEDE6]">
-        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16">
-          <div className="mb-8">
-            <h2 className="font-display text-3xl font-normal sm:text-4xl">Promociones vigentes</h2>
-            <p className="mt-2 text-sm text-brand-text-light">Elige una y la sumamos a tu selección. Confirmamos las condiciones por WhatsApp.</p>
-          </div>
-          {promotions.length ? (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {promotions.map((promotion) => (
-                <article key={promotion.id} className={`flex min-h-40 items-stretch overflow-hidden rounded-2xl border bg-white ${selectedPromotionId === promotion.id ? "border-brand-green" : "border-brand-cream-dark"}`}>
-                  <div className="flex w-28 shrink-0 flex-col items-center justify-center bg-brand-green px-3 text-white sm:w-32">
-                    <span className="font-display text-4xl">{Number(promotion.descuento)}%</span>
-                    <span className="mt-1 text-xs text-white/75">de descuento</span>
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col justify-center p-5">
-                    <h3 className="font-display text-xl">{displayName(promotion.nombre)}</h3>
-                    <p className="mt-1 text-sm leading-5 text-brand-text-light">{promotion.descripcion || "Aprovecha esta promoción en Essence Spa."}</p>
-                    {(promotion.fecha_inicio || promotion.fecha_fin) && <p className="mt-3 text-xs text-brand-text-light">{promotion.fecha_fin ? `Válida hasta el ${formatDate(promotion.fecha_fin)}` : `Desde el ${formatDate(promotion.fecha_inicio)}`}</p>}
-                    <button type="button" aria-pressed={selectedPromotionId === promotion.id} onClick={() => setSelectedPromotionId((current) => current === promotion.id ? null : promotion.id)} className={`mt-4 inline-flex min-h-10 w-fit items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${selectedPromotionId === promotion.id ? "border-brand-green bg-brand-green text-white" : "border-brand-green/25 text-brand-green hover:border-brand-green"}`}>
-                      {selectedPromotionId === promotion.id ? <Check size={16} /> : <Tag size={16} />}
-                      {selectedPromotionId === promotion.id ? "Promoción elegida" : "Elegir promoción"}
-                    </button>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           ) : (
-            <p className="text-sm text-brand-text-light">No pudimos consultar las promociones. Pregúntanos por WhatsApp por las ofertas disponibles.</p>
-          )}
-        </div>
-      </section>}
-
-      <section aria-labelledby="gallery-title" className="bg-white">
-        <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-xl">
-              <h2 id="gallery-title" className="font-display text-3xl font-normal sm:text-4xl">Nuestro espacio</h2>
-              <p className="mt-2 text-sm leading-6 text-brand-text-light">Así es Essence por dentro.</p>
+            <div className="tarjeta">
+              {services.length > 0
+                ? <Mensaje titulo="No hay servicios con ese nombre" accion={<button type="button" className="btn btn-sec" onClick={limpiar}>Ver todos los servicios</button>}>Prueba con otra palabra o mira la lista completa.</Mensaje>
+                : <Mensaje titulo={dataUnavailable ? "No pudimos cargar los servicios" : "Estamos actualizando la lista de servicios"} accion={<a href={WHATSAPP_URL} {...externo} className="btn btn-pri"><MessageCircle aria-hidden="true" size={18} strokeWidth={1.6} />Escribir por WhatsApp</a>}>Escríbenos por WhatsApp y te contamos precios y horas libres.</Mensaje>}
             </div>
-            <a href={MAPS_URL} {...externalProps} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline decoration-brand-gold underline-offset-4"><MapPin size={16} /> Cómo llegar</a>
-          </div>
-          <div className="grid auto-rows-[160px] grid-cols-2 gap-3 sm:auto-rows-[240px] sm:grid-cols-3">
-            {(showFullGallery ? galleryImages : galleryImages.slice(0, 3)).map((image, index) => (
-              <div key={image.src} className={`relative overflow-hidden rounded-2xl bg-[#EDEAE3] ${index === 0 && !showFullGallery ? "col-span-2 sm:col-span-1" : ""}`}>
-                <Image src={image} alt={`Interior de Essence Spa, foto ${index + 1}`} fill sizes="(max-width: 640px) 50vw, 33vw" className="object-cover" />
-              </div>
+          )}
+        </section>
+
+        {promotions.length > 0 && <section id="promociones" aria-label="Promociones" className="bg-vino text-white">
+          <div className="mx-auto max-w-[1280px] px-5 md:px-12">
+            {promotions.map((p, i) => (
+              <article key={p.id} className={cn("flex flex-col items-center gap-5 py-9 text-center md:flex-row md:gap-12 md:py-14 md:text-left", i > 0 && "border-t border-white/25")}>
+                <p className="flex-none font-titulo text-[80px] leading-[.85] md:text-[clamp(80px,9vw,128px)]">{Number(p.descuento)}&nbsp;%</p>
+                <div className="flex flex-1 flex-col gap-2">
+                  <h2 className="text-[28px] leading-[1.1] md:text-4xl">{nombre(p.nombre)}</h2>
+                  <p className="text-base leading-normal">{[p.descripcion?.trim().replace(/\.?$/, "."), p.fecha_fin && `Vale hasta el ${fechaLarga(p.fecha_fin)}.`, "Confirmamos las condiciones por WhatsApp."].filter(Boolean).join(" ")}</p>
+                </div>
+                <button type="button" aria-pressed={promoId === p.id} onClick={() => setPromoId(promoId === p.id ? null : p.id)} className="btn min-h-12 bg-white text-vino">{promoId === p.id ? "Quitar promoción" : "Usar esta promoción"}</button>
+              </article>
             ))}
           </div>
-          <button type="button" aria-expanded={showFullGallery} onClick={() => setShowFullGallery(!showFullGallery)} className="mt-6 min-h-11 rounded-full border border-brand-green/25 px-6 text-sm font-medium transition-colors hover:border-brand-green">{showFullGallery ? "Ver menos fotos" : `Ver las ${galleryImages.length} fotos`}</button>
-        </div>
-      </section>
+        </section>}
 
-      {selectedServices.length > 0 && (
-        <div className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[1000] sm:left-auto sm:right-6 sm:w-[22rem]">
-          {isOrderPanelOpen && (
-            <section
-              id="order-panel"
-              role="dialog"
-              aria-labelledby="order-title"
-              className="header-mobile-menu mb-3 max-h-[min(65vh,32rem)] overflow-y-auto rounded-2xl border border-brand-cream-dark bg-white p-5 text-brand-text shadow-2xl"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <h2 id="order-title" className="font-display text-2xl">Tu selección</h2>
-                <button type="button" onClick={() => setIsOrderPanelOpen(false)} aria-label="Cerrar tu selección" className="-m-2 flex h-11 w-11 items-center justify-center text-brand-text-light transition-colors hover:text-brand-text">
-                  <X size={19} />
-                </button>
-              </div>
-              <ul className="mt-3 divide-y divide-brand-cream-dark border-y border-brand-cream-dark">
-                {selectedServices.map((service) => (
-                  <li key={service.id} className="flex items-center justify-between gap-3 py-1 text-sm">
-                    <span className="min-w-0 flex-1">{displayName(service.nombre)}</span>
-                    <span className="shrink-0 text-brand-text-light">{formatPrice(Number(service.precio))}</span>
-                    <button type="button" onClick={() => toggleService(service.id)} aria-label={`Quitar ${displayName(service.nombre)}`} className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center text-brand-text-light transition-colors hover:text-brand-text">
-                      <X size={16} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {selectedPromotion && <p className="mt-3 flex justify-between text-sm text-brand-text-light"><span>Promoción {displayName(selectedPromotion.nombre)}</span><span>−{discount}%</span></p>}
-              {selectedPromotion && <p className="mt-1 flex justify-between text-sm text-brand-text-light"><span>Subtotal</span><span>{formatPrice(subtotal)}</span></p>}
-              <p className="mt-3 flex items-baseline justify-between"><span className="text-sm">Total estimado</span><span className="font-display text-2xl">{formatPrice(total)}</span></p>
-              <p className="mt-2 text-xs leading-5 text-brand-text-light">Confirmamos disponibilidad y total por WhatsApp.</p>
-              <a href={whatsappUrl} {...externalProps} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-green px-5 text-sm font-semibold text-white transition-colors hover:bg-black">
-                <MessageCircle size={18} /> Enviar por WhatsApp
-              </a>
-            </section>
-          )}
-          <button
-            type="button"
-            aria-expanded={isOrderPanelOpen}
-            aria-controls={isOrderPanelOpen ? "order-panel" : undefined}
-            onClick={() => setIsOrderPanelOpen((open) => !open)}
-            className="flex min-h-14 w-full items-center gap-3 rounded-full bg-brand-green py-2 pl-5 pr-2 text-left text-white shadow-xl"
-          >
-            <ShoppingBag size={20} aria-hidden="true" strokeWidth={1.6} />
-            <span className="min-w-0 flex-1 text-sm">
-              {selectedServices.length} {selectedServices.length === 1 ? "servicio" : "servicios"}
-              <span className="ml-2 font-display text-base text-white/80">{formatPrice(total)}</span>
-            </span>
-            <span className="rounded-full bg-brand-cream px-4 py-2 text-sm font-semibold text-brand-text">{isOrderPanelOpen ? "Ocultar" : "Ver selección"}</span>
-          </button>
-        </div>
-      )}
-
-      {detailService && (
-        <ServiceDetailModal
-          service={detailService}
-          isSelected={selectedServiceIds.includes(detailService.id)}
-          onToggle={() => toggleService(detailService.id)}
-          onClose={() => setDetailService(null)}
-        />
-      )}
-
-      <footer className="bg-brand-green-dark text-white">
-        <div className="mx-auto grid max-w-7xl gap-8 px-5 py-12 sm:grid-cols-[1.5fr_1fr_1fr] sm:px-8">
-          <div>
-            <p className="font-display text-2xl">Essence Spa</p>
-            <p className="mt-2 max-w-xs text-sm leading-6 text-brand-text-light">Uñas, cejas y pestañas. Escríbenos y coordinamos tu cita.</p>
-            <a href={WHATSAPP_URL} {...externalProps} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-cream px-5 text-sm font-semibold text-brand-text transition-colors hover:bg-white"><MessageCircle size={17} /> Escribir por WhatsApp</a>
+        <section id="lugar" className="mx-auto flex max-w-[1280px] flex-col gap-7 px-5 py-11 md:flex-row md:items-center md:gap-16 md:px-12 md:py-20">
+          <div className="flex flex-1 flex-col items-start gap-[18px]">
+            <h2 className="text-[34px] leading-[1.05] md:text-5xl">Ven a conocernos</h2>
+            <p className="max-w-[44ch] text-[17px] leading-normal text-tinta-suave">Te esperamos con tu cita. En el mapa está la ruta desde donde estés y, si te pierdes, nos escribes.</p>
+            <div className="flex flex-wrap gap-2.5"><a href={MAPS_URL} {...externo} className="btn btn-sec"><MapPin aria-hidden="true" size={18} strokeWidth={1.6} />Abrir en Google Maps</a></div>
           </div>
-          <nav aria-label="Secciones" className="flex flex-col text-sm text-white/80">
-            {navLinks.map((link) => <a key={link.href} href={link.href} className="flex min-h-10 items-center hover:text-white" {...(link.external ? externalProps : {})}>{link.label}</a>)}
-          </nav>
-          <nav aria-label="Redes sociales" className="flex flex-col text-sm text-white/80">
-            <a href="https://www.instagram.com/essence.spa_pcl" {...externalProps} className="flex min-h-10 items-center gap-2 hover:text-white"><Instagram size={17} /> Instagram</a>
-            <a href="https://www.facebook.com/profile.php?id=61583364283486" {...externalProps} className="flex min-h-10 items-center gap-2 hover:text-white"><Facebook size={17} /> Facebook</a>
-          </nav>
-        </div>
-      </footer>
-    </main>
+          <div className="grid flex-[1.6] grid-cols-[1.2fr_1fr] items-end gap-3">
+            <Image src={entrada} alt="Entrada con el letrero de Essence Spa y el espejo ondulado" placeholder="blur" sizes="(max-width: 768px) 55vw, 33vw" className="h-[260px] w-full object-cover [border-radius:48%_52%_20px_20px/22%_30%_20px_20px] md:h-[440px]" />
+            <Image src={cabina} alt="Cabina de cejas y pestañas" placeholder="blur" sizes="(max-width: 768px) 45vw, 28vw" className="h-[190px] w-full rounded-2xl object-cover md:h-80" />
+          </div>
+        </section>
+      </main>
+      <Pie promociones={promotions.length > 0} />
+
+      {seleccion.length > 0 && <Burbuja cantidad={seleccion.length} total={total} onOpen={() => setVerSeleccion(true)} />}
+
+      {detalle && <Panel titulo={nombre(detalle.nombre)} sub={[detalle.duracion && duracion(detalle.duracion), precio(detalle.precio)].filter(Boolean).join(", ")} onClose={() => setDetalle(null)} pie={<>
+        <button type="button" className={cn("btn btn-alto w-full", elegidos.includes(detalle.id) ? "btn-dansec" : "btn-pri")} onClick={() => { alternar(detalle.id); setDetalle(null); }}>{elegidos.includes(detalle.id) ? "Quitar de mi selección" : "Elegir este servicio"}</button>
+        <a href={chat(`Hola, Essence Spa. Quisiera saber más sobre ${nombre(detalle.nombre).toLocaleLowerCase("es")}.`)} {...externo} className="btn btn-sec w-full"><MessageCircle aria-hidden="true" size={18} strokeWidth={1.6} />Preguntar por WhatsApp</a>
+      </>}>
+        <Foto servicio={detalle} className="h-[300px] flex-none rounded-2xl md:h-[340px]" />
+        <div className="flex flex-col gap-2"><h3 className="font-semibold">Qué incluye</h3><p className="whitespace-pre-line text-base leading-relaxed">{detalle.descripcion?.trim() || "Escríbenos por WhatsApp y te contamos todos los detalles."}</p></div>
+      </Panel>}
+
+      {verSeleccion && seleccion.length > 0 && <Panel titulo="Tu selección" sub="Revisa y envíala. Te respondemos con las horas libres" onClose={() => setVerSeleccion(false)} pie={<>
+        <a href={chat(mensaje)} {...externo} className="btn btn-pri btn-alto w-full"><MessageCircle aria-hidden="true" size={18} strokeWidth={1.6} />Enviar por WhatsApp</a>
+        <p className="chico text-center">Tu cita queda reservada cuando te confirmamos la hora.</p>
+      </>}>
+        <ul className="m-0 list-none p-0">
+          {seleccion.map((s) => <li key={s.id} className="flex items-center gap-3 border-b border-borde py-3 text-base first:pt-0"><div className="min-w-0 flex-1"><p className="font-semibold">{nombre(s.nombre)}</p>{s.duracion ? <p className="chico">{duracion(s.duracion)}</p> : null}</div><span className="tabular-nums">{soles(s.precio)}</span><button type="button" className="btn-icono -mr-3 text-vino" aria-label={`Quitar ${nombre(s.nombre)}`} onClick={() => quitar(s.id)}><Trash2 size={18} strokeWidth={1.6} /></button></li>)}
+        </ul>
+        <dl className="grid grid-cols-[1fr_auto] gap-2.5 text-base tabular-nums [&>dd]:text-right">
+          {minutos > 0 && <><dt className="text-tinta-suave">Tiempo aproximado</dt><dd>{duracion(minutos)}</dd></>}
+          {promo && <><dt className="text-tinta-suave">{nombre(promo.nombre)}, {Number(promo.descuento)}&nbsp;%</dt><dd>−&nbsp;{soles(subtotal - total)}</dd></>}
+          <dt className="font-semibold">Total estimado</dt><dd className="text-xl font-semibold">{soles(total)}</dd>
+        </dl>
+        <Campo etiqueta="¿Qué día prefieres? (opcional)"><input maxLength={120} value={dia} onChange={(e) => setDia(e.target.value)} placeholder="Por ejemplo, el jueves por la tarde" /></Campo>
+        <div className="rounded-[14px] bg-oliva-suave p-4 text-sm leading-relaxed"><strong className="font-semibold">Así llegará tu mensaje</strong><p className="mt-1.5 [overflow-wrap:anywhere]">{mensaje}</p></div>
+      </Panel>}
+    </div>
   );
 }

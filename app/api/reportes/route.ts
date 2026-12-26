@@ -1,18 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
-import { requireEmployeeRequest } from "@/lib/employee-api-auth";
+import { requireEmployeeRequest, STAFF } from "@/lib/employee-api-auth";
+import { limaDateKey, limaTodayKey } from "@/lib/lima-time";
 
 let adminClient: ReturnType<typeof createSupabaseAdminClient> | null = null;
 const db = () => (adminClient ??= createSupabaseAdminClient());
 const pageSize = 1000;
-
-function getMonthStart(date: Date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-}
-
-function monthKey(date: Date) {
-  return date.toISOString().slice(0, 7);
-}
 
 async function getIncomeMovements(start: string, end: string) {
   const movements: { monto: number; created_at: string }[] = [];
@@ -52,35 +45,32 @@ async function getPaidAppointments(start: string, end: string) {
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await requireEmployeeRequest(request, { message: "Solo el equipo puede consultar los reportes" });
+    const session = await requireEmployeeRequest(request, STAFF);
     if ("error" in session) return session.error;
 
-    const now = new Date();
-    const currentMonthStart = getMonthStart(now);
-    const firstMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
-    const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const start = firstMonth.toISOString();
-    const end = nextMonthStart.toISOString();
+    // Los meses se cuentan en hora de Lima (UTC-5 todo el año).
+    const [year, month, day] = limaTodayKey().split("-").map(Number);
+    const monthStart = (offset: number) => new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 10);
+    const currentMonth = monthStart(0);
+    const start = `${monthStart(-5)}T05:00:00.000Z`;
+    const end = `${monthStart(1)}T05:00:00.000Z`;
 
     const [movements, appointmentsResult, appointmentIds] = await Promise.all([
       getIncomeMovements(start, end),
       db()
         .from("citas")
         .select("id", { count: "exact", head: true })
-        .gte("fecha", currentMonthStart.toISOString().slice(0, 10))
-        .lt("fecha", nextMonthStart.toISOString().slice(0, 10)),
+        .gte("fecha", currentMonth)
+        .lt("fecha", monthStart(1)),
       getPaidAppointments(start, end),
     ]);
 
     if (appointmentsResult.error) throw appointmentsResult.error;
 
     const monthlyTotals = new Map<string, number>();
-    for (let offset = 0; offset < 6; offset += 1) {
-      const month = new Date(Date.UTC(firstMonth.getUTCFullYear(), firstMonth.getUTCMonth() + offset, 1));
-      monthlyTotals.set(monthKey(month), 0);
-    }
+    for (let offset = -5; offset <= 0; offset += 1) monthlyTotals.set(monthStart(offset).slice(0, 7), 0);
     for (const movement of movements) {
-      const key = movement.created_at.slice(0, 7);
+      const key = limaDateKey(movement.created_at).slice(0, 7);
       if (monthlyTotals.has(key)) monthlyTotals.set(key, (monthlyTotals.get(key) || 0) + Number(movement.monto || 0));
     }
 
@@ -110,13 +100,13 @@ export async function GET(request: NextRequest) {
       const etiqueta = new Intl.DateTimeFormat("es-PE", { month: "short", timeZone: "UTC" }).format(date).replace(".", "");
       return { mes, etiqueta, total };
     });
-    const ingresosMes = monthlyTotals.get(monthKey(currentMonthStart)) || 0;
+    const ingresosMes = monthlyTotals.get(currentMonth.slice(0, 7)) || 0;
 
     return NextResponse.json({
       stats: {
         ingresosMes,
         citasMes: appointmentsResult.count || 0,
-        promedioDiario: ingresosMes / now.getUTCDate(),
+        promedioDiario: ingresosMes / day,
         servicioTop: serviciosPopulares[0]?.nombre || "Sin datos",
       },
       ingresosMensuales,

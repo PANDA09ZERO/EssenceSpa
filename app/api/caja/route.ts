@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
     { data: cierres, error: cierresError },
   ] = await Promise.all([
     supabase.from("movimientos_caja").select("id, tipo, concepto, monto, metodo_pago, referencia, id_pago, observaciones, created_at").gte("created_at", start).lt("created_at", end).order("created_at", { ascending: false }),
-    supabase.from("citas").select("id, id_cliente, id_servicio, fecha, hora_inicio, total, estado, nombre_invitado, telefono_invitado, clientes(nombre, apellido), servicios(nombre, precio)").in("estado", ["pendiente", "confirmada", "completada"]).order("fecha", { ascending: true }),
+    supabase.from("citas").select("id, id_cliente, id_empleado, id_servicio, fecha, hora_inicio, total, estado, nombre_invitado, telefono_invitado, clientes(nombre, apellido), servicios(nombre, precio), empleados(nombre, apellido), cita_detalles(id_servicio, subtotal, servicios(nombre))").in("estado", ["pendiente", "confirmada", "en_progreso", "completada"]).order("fecha", { ascending: true }),
     supabase.from("promociones").select("*").eq("activa", true),
     supabase.from("pagos").select("id_cita").eq("estado", "pagado"),
     sinAnterior
@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
 
   const pagoIds = [...new Set((movimientos || []).flatMap((movimiento) => movimiento.id_pago ? [movimiento.id_pago] : []))];
   const pagosDetalle = pagoIds.length
-    ? await supabase.from("pagos").select("id, id_cita, subtotal, descuento, tipo_descuento, total, referencia, observaciones, estado, created_at, citas(fecha, hora_inicio, clientes(nombre, apellido), nombre_invitado, telefono_invitado, servicios(nombre))").in("id", pagoIds)
+    ? await supabase.from("pagos").select("id, id_cita, subtotal, descuento, tipo_descuento, total, referencia, observaciones, estado, created_at, citas(fecha, hora_inicio, clientes(nombre, apellido, telefono), nombre_invitado, telefono_invitado, servicios(nombre), empleados(nombre, apellido), cita_detalles(id_servicio, subtotal, servicios(nombre)))").in("id", pagoIds)
     : { data: [], error: null };
   if (pagosDetalle.error) return NextResponse.json({ error: pagosDetalle.error.message }, { status: 400 });
   const { data: adicionales, error: adicionalesError } = pagoIds.length

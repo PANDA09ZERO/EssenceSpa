@@ -3,15 +3,15 @@ import type { MetadataRoute } from "next";
 export function GET() {
   const manifest: MetadataRoute.Manifest = {
     id: "/dashboard",
-    name: "Essence Spa · Gestión",
+    name: "Essence Spa, gestión",
     short_name: "Essence Gestión",
     description: "Panel de gestión de Essence Spa. Requiere iniciar sesión.",
     lang: "es-PE",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",
-    background_color: "#F5F3EE",
-    theme_color: "#1A1A1A",
+    background_color: "#F4F4EE",
+    theme_color: "#F4F4EE",
     related_applications: [{ platform: "webapp", url: "/dashboard/manifest.webmanifest", id: "/dashboard" }],
     icons: [
       { src: "/system-icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

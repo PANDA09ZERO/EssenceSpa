@@ -27,6 +27,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { id } = await params;
   const supabase = createSupabaseAdminClient();
   const { error } = await supabase.from("servicios").delete().eq("id", id);
+  if (error?.code === "23503") return NextResponse.json({ error: "Este servicio ya se usó en citas. Ocúltalo para que nadie más lo elija." }, { status: 409 });
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({ success: true });
 }
